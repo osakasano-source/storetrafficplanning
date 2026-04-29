@@ -1,0 +1,1807 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Store Traffic Planning</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- React & ReactDOM -->
+  <script src="https://unpkg.com/react@17.0.2/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@17.0.2/umd/react-dom.production.min.js" crossorigin></script>
+  
+  <!-- PropTypes -->
+  <script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+  
+  <!-- Recharts -->
+  <script src="https://unpkg.com/recharts@2.1.12/umd/Recharts.js" crossorigin></script>
+  
+  <!-- Babel -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background-color: #F9F9F9; color: #111827; }
+    .fade-in { animation: fadeIn 0.3s ease-in-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    
+    /* Scrollbar */
+    .overflow-x-auto::-webkit-scrollbar { height: 8px; }
+    .overflow-x-auto::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
+    .overflow-x-auto::-webkit-scrollbar-thumb { background: #B8977E; border-radius: 4px; }
+    .overflow-x-auto::-webkit-scrollbar-thumb:hover { background: #8B6F56; }
+  </style>
+</head>
+<body>
+
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo, useEffect } = React;
+    const { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList, AreaChart, Area, ReferenceArea, PieChart, Pie } = window.Recharts;
+
+    // --- Initial Data ---
+    const initialDailyData = [
+      { 
+        date: '4/25(土) [実績]', visitors: 897, actualVisitors: 689, period: '前半', 
+        dsp: 3300000, lySales: 2969460, actualSales: 2837338,
+        actualUpt: 3.79, lyUpt: 2.56, actualNspt: 56111, lyNspt: 37118, actualCvr: 6.4, lyCvr: 8.9,
+        weather: '☀️', highTemp: 22, lowTemp: 14, lyWeather: '☁️', lyHighTemp: 21, lyLowTemp: 13
+      },
+      { 
+        date: '4/26(日) [実績]', visitors: 1264, actualVisitors: 982, period: '前半', 
+        dsp: 3700000, lySales: 3706865, actualSales: 2589328,
+        actualUpt: 2.38, lyUpt: 2.19, actualNspt: 34991, lyNspt: 38215, actualCvr: 7.5, lyCvr: 7.7,
+        weather: '☁️', highTemp: 23, lowTemp: 15, lyWeather: '☀️', lyHighTemp: 24, lyLowTemp: 15
+      },
+      { 
+        date: '4/27(月) [実績]', visitors: 405, actualVisitors: 367, period: '平日', 
+        dsp: 1800000, lySales: 1713978, actualSales: 1172676,
+        actualUpt: 2.20, lyUpt: 2.89, actualNspt: 33505, lyNspt: 45105, actualCvr: 9.5, lyCvr: 9.6,
+        weather: '☔', highTemp: 19, lowTemp: 14, lyWeather: '☁️', lyHighTemp: 22, lyLowTemp: 14 
+      },
+      { 
+        date: '4/28(火) [実績]', visitors: 405, actualVisitors: 314, period: '平日', 
+        dsp: 2000000, lySales: 1713978, actualSales: 1742891,
+        actualUpt: 2.77, lyUpt: 2.89, actualNspt: 44689, lyNspt: 45105, actualCvr: 12.4, lyCvr: 9.6, 
+        weather: '☀️', highTemp: 23, lowTemp: 15, lyWeather: '☀️', lyHighTemp: 24, lyLowTemp: 15 
+      },
+      { date: '4/29(祝) [前年4/29]', visitors: 1013, period: '前半', dsp: 3400000, lySales: 2009427, weather: '⛅', highTemp: 22, lowTemp: 14, lyWeather: '☀️', lyHighTemp: 25, lyLowTemp: 16 },
+      { date: '4/30(木) [前年5/1]',  visitors: 559, period: '平日', dsp: 2000000, lySales: 2000000, weather: '☀️', highTemp: 24, lowTemp: 15, lyWeather: '⛅', lyHighTemp: 23, lyLowTemp: 15 },
+      { date: '5/1(金) [前年5/2]',   visitors: 593, period: '平日', dsp: 2000000, lySales: 2287643, weather: '☀️', highTemp: 25, lowTemp: 16, lyWeather: '☔', lyHighTemp: 21, lyLowTemp: 14 },
+      { date: '5/2(土) [前年5/3]',   visitors: 1177, period: '後半', dsp: 2542000, lySales: 2603047, weather: '⛅', highTemp: 26, lowTemp: 17, lyWeather: '☀️', lyHighTemp: 27, lyLowTemp: 18 },
+      { date: '5/3(日) [前年5/4]',   visitors: 1443, period: '後半', dsp: 3300000, lySales: 3464787, weather: '☀️', highTemp: 27, lowTemp: 18, lyWeather: '☀️', lyHighTemp: 28, lyLowTemp: 19 },
+      { date: '5/4(祝) [前年5/5]',   visitors: 1398, period: '後半', dsp: 3500000, lySales: 3925313, weather: '☁️', highTemp: 25, lowTemp: 17, lyWeather: '⛅', lyHighTemp: 26, lyLowTemp: 18 },
+      { date: '5/5(祝) [前年5/6]',   visitors: 949, period: '後半', dsp: 3200000, lySales: 2252059, weather: '☔', highTemp: 21, lowTemp: 15, lyWeather: '☔', lyHighTemp: 22, lyLowTemp: 16 },
+      { date: '5/6(休) [前年5/7]',   visitors: 276, period: '後半', dsp: 2800000, lySales: 1020592, weather: '⛅', highTemp: 23, lowTemp: 15, lyWeather: '☁️', lyHighTemp: 24, lyLowTemp: 16 },
+    ].map(d => ({
+      ...d,
+      visitorLabel: d.actualVisitors ? '' : d.visitors
+    }));
+
+    const hourlyData = [
+      { time: '09-10', '4/25(土) [実績]': {val: 3, ly: 4}, '4/26(日) [実績]': {val: 0, ly: 2}, '4/27(月) [実績]': {val: 4, ly: 5}, '4/28(火) [実績]': {val: 2, ly: 5}, '4/29(祝) [前年4/29]': {val: 1, ly: 1}, '4/30(木) [前年5/1]': {val: 3, ly: 3}, '5/1(金) [前年5/2]': {val: 15, ly: 15}, '5/2(土) [前年5/3]': {val: 1, ly: 1}, '5/3(日) [前年5/4]': {val: 1, ly: 1}, '5/4(祝) [前年5/5]': {val: 3, ly: 3}, '5/5(祝) [前年5/6]': {val: 3, ly: 3}, '5/6(休) [前年5/7]': {val: 1, ly: 1} },
+      { time: '10-11', '4/25(土) [実績]': {val: 42, ly: 55}, '4/26(日) [実績]': {val: 67, ly: 56}, '4/27(月) [実績]': {val: 24, ly: 27}, '4/28(火) [実績]': {val: 15, ly: 30}, '4/29(祝) [前年4/29]': {val: 30, ly: 30}, '4/30(木) [前年5/1]': {val: 16, ly: 16}, '5/1(金) [前年5/2]': {val: 11, ly: 11}, '5/2(土) [前年5/3]': {val: 44, ly: 44}, '5/3(日) [前年5/4]': {val: 66, ly: 66}, '5/4(祝) [前年5/5]': {val: 70, ly: 70}, '5/5(祝) [前年5/6]': {val: 33, ly: 33}, '5/6(休) [前年5/7]': {val: 11, ly: 11} },
+      { time: '11-12', '4/25(土) [実績]': {val: 65, ly: 84}, '4/26(日) [実績]': {val: 65, ly: 75}, '4/27(月) [実績]': {val: 48, ly: 53}, '4/28(火) [実績]': {val: 30, ly: 50}, '4/29(祝) [前年4/29]': {val: 66, ly: 66}, '4/30(木) [前年5/1]': {val: 41, ly: 41}, '5/1(金) [前年5/2]': {val: 28, ly: 28}, '5/2(土) [前年5/3]': {val: 64, ly: 64}, '5/3(日) [前年5/4]': {val: 92, ly: 92}, '5/4(祝) [前年5/5]': {val: 77, ly: 77}, '5/5(祝) [前年5/6]': {val: 56, ly: 56}, '5/6(休) [前年5/7]': {val: 24, ly: 24} },
+      { time: '12-13', '4/25(土) [実績]': {val: 58, ly: 76}, '4/26(日) [実績]': {val: 87, ly: 108}, '4/27(月) [実績]': {val: 53, ly: 59}, '4/28(火) [実績]': {val: 43, ly: 60}, '4/29(祝) [前年4/29]': {val: 119, ly: 119}, '4/30(木) [前年5/1]': {val: 56, ly: 56}, '5/1(金) [前年5/2]': {val: 44, ly: 44}, '5/2(土) [前年5/3]': {val: 73, ly: 73}, '5/3(日) [前年5/4]': {val: 128, ly: 128}, '5/4(祝) [前年5/5]': {val: 116, ly: 116}, '5/5(祝) [前年5/6]': {val: 108, ly: 108}, '5/6(休) [前年5/7]': {val: 18, ly: 18} },
+      { time: '13-14', '4/25(土) [実績]': {val: 65, ly: 85}, '4/26(日) [実績]': {val: 158, ly: 177}, '4/27(月) [実績]': {val: 41, ly: 45}, '4/28(火) [実績]': {val: 25, ly: 50}, '4/29(祝) [前年4/29]': {val: 142, ly: 142}, '4/30(木) [前年5/1]': {val: 67, ly: 67}, '5/1(金) [前年5/2]': {val: 53, ly: 53}, '5/2(土) [前年5/3]': {val: 155, ly: 155}, '5/3(日) [前年5/4]': {val: 176, ly: 176}, '5/4(祝) [前年5/5]': {val: 174, ly: 174}, '5/5(祝) [前年5/6]': {val: 119, ly: 119}, '5/6(休) [前年5/7]': {val: 26, ly: 26} },
+      { time: '14-15', '4/25(土) [実績]': {val: 90, ly: 117}, '4/26(日) [実績]': {val: 149, ly: 193}, '4/27(月) [実績]': {val: 33, ly: 36}, '4/28(火) [実績]': {val: 36, ly: 40}, '4/29(祝) [前年4/29]': {val: 140, ly: 140}, '4/30(木) [前年5/1]': {val: 67, ly: 67}, '5/1(金) [前年5/2]': {val: 78, ly: 78}, '5/2(土) [前年5/3]': {val: 214, ly: 214}, '5/3(日) [前年5/4]': {val: 230, ly: 230}, '5/4(祝) [前年5/5]': {val: 196, ly: 196}, '5/5(祝) [前年5/6]': {val: 178, ly: 178}, '5/6(休) [前年5/7]': {val: 50, ly: 50} },
+      { time: '15-16', '4/25(土) [実績]': {val: 101, ly: 132}, '4/26(日) [実績]': {val: 150, ly: 192}, '4/27(月) [実績]': {val: 36, ly: 40}, '4/28(火) [実績]': {val: 51, ly: 45}, '4/29(祝) [前年4/29]': {val: 153, ly: 153}, '4/30(木) [前年5/1]': {val: 84, ly: 84}, '5/1(金) [前年5/2]': {val: 90, ly: 90}, '5/2(土) [前年5/3]': {val: 156, ly: 156}, '5/3(日) [前年5/4]': {val: 238, ly: 238}, '5/4(祝) [前年5/5]': {val: 218, ly: 218}, '5/5(祝) [前年5/6]': {val: 134, ly: 134}, '5/6(休) [前年5/7]': {val: 37, ly: 37} },
+      { time: '16-17', '4/25(土) [実績]': {val: 88, ly: 115}, '4/26(日) [実績]': {val: 115, ly: 184}, '4/27(月) [実績]': {val: 32, ly: 35}, '4/28(火) [実績]': {val: 42, ly: 40}, '4/29(祝) [前年4/29]': {val: 136, ly: 136}, '4/30(木) [前年5/1]': {val: 95, ly: 95}, '5/1(金) [前年5/2]': {val: 82, ly: 82}, '5/2(土) [前年5/3]': {val: 162, ly: 162}, '5/3(日) [前年5/4]': {val: 213, ly: 213}, '5/4(祝) [前年5/5]': {val: 185, ly: 185}, '5/5(祝) [前年5/6]': {val: 136, ly: 136}, '5/6(休) [前年5/7]': {val: 28, ly: 28} },
+      { time: '17-18', '4/25(土) [実績]': {val: 97, ly: 126}, '4/26(日) [実績]': {val: 92, ly: 144}, '4/27(月) [実績]': {val: 32, ly: 35}, '4/28(火) [実績]': {val: 30, ly: 40}, '4/29(祝) [前年4/29]': {val: 120, ly: 120}, '4/30(木) [前年5/1]': {val: 61, ly: 61}, '5/1(金) [前年5/2]': {val: 82, ly: 82}, '5/2(土) [前年5/3]': {val: 154, ly: 154}, '5/3(日) [前年5/4]': {val: 153, ly: 153}, '5/4(祝) [前年5/5]': {val: 157, ly: 157}, '5/5(祝) [前年5/6]': {val: 70, ly: 70}, '5/6(休) [前年5/7]': {val: 30, ly: 30} },
+      { time: '18-19', '4/25(土) [実績]': {val: 45, ly: 58}, '4/26(日) [実績]': {val: 65, ly: 102}, '4/27(月) [実績]': {val: 30, ly: 34}, '4/28(火) [実績]': {val: 18, ly: 35}, '4/29(祝) [前年4/29]': {val: 48, ly: 48}, '4/30(木) [前年5/1]': {val: 46, ly: 46}, '5/1(金) [前年5/2]': {val: 43, ly: 43}, '5/2(土) [前年5/3]': {val: 95, ly: 95}, '5/3(日) [前年5/4]': {val: 101, ly: 101}, '5/4(祝) [前年5/5]': {val: 134, ly: 134}, '5/5(祝) [前年5/6]': {val: 77, ly: 77}, '5/6(休) [前年5/7]': {val: 25, ly: 25} },
+      { time: '19-20', '4/25(土) [実績]': {val: 30, ly: 39}, '4/26(日) [実績]': {val: 26, ly: 31}, '4/27(月) [実績]': {val: 29, ly: 32}, '4/28(火) [実績]': {val: 17, ly: 35}, '4/29(祝) [前年4/29]': {val: 51, ly: 51}, '4/30(木) [前年5/1]': {val: 20, ly: 20}, '5/1(金) [前年5/2]': {val: 46, ly: 46}, '5/2(土) [前年5/3]': {val: 42, ly: 42}, '5/3(日) [前年5/4]': {val: 44, ly: 44}, '5/4(祝) [前年5/5]': {val: 62, ly: 62}, '5/5(祝) [前年5/6]': {val: 31, ly: 31}, '5/6(休) [前年5/7]': {val: 20, ly: 20} },
+      { time: '20-21', '4/25(土) [実績]': {val: 5, ly: 6}, '4/26(日) [実績]': {val: 6, ly: 0}, '4/27(月) [実績]': {val: 3, ly: 3}, '4/28(火) [実績]': {val: 5, ly: 15}, '4/29(祝) [前年4/29]': {val: 3, ly: 3}, '4/30(木) [前年5/1]': {val: 1, ly: 1}, '5/1(金) [前年5/2]': {val: 12, ly: 12}, '5/2(土) [前年5/3]': {val: 17, ly: 17}, '5/3(日) [前年5/4]': {val: 0, ly: 0}, '5/4(祝) [前年5/5]': {val: 3, ly: 3}, '5/5(祝) [前年5/6]': {val: 3, ly: 3}, '5/6(休) [前年5/7]': {val: 4, ly: 4} },
+      { time: '21-22', '4/25(土) [実績]': {val: 0, ly: 0}, '4/26(日) [実績]': {val: 0, ly: 0}, '4/27(月) [実績]': {val: 2, ly: 1}, '4/28(火) [実績]': {val: 0, ly: 5}, '4/29(祝) [前年4/29]': {val: 4, ly: 4}, '4/30(木) [前年5/1]': {val: 2, ly: 2}, '5/1(金) [前年5/2]': {val: 9, ly: 9}, '5/2(土) [前年5/3]': {val: 0, ly: 0}, '5/3(日) [前年5/4]': {val: 1, ly: 1}, '5/4(祝) [前年5/5]': {val: 3, ly: 3}, '5/5(祝) [前年5/6]': {val: 1, ly: 1}, '5/6(休) [前年5/7]': {val: 2, ly: 2} },
+    ];
+
+    const monthlyData = [
+      { month: '1月 (JAN)', sales: 71095136, lySales: 75390790, dp: 74057433, vsLy: -6, vsDp: -4 },
+      { month: '2月 (FEB)', sales: 41855460, lySales: 45591250, dp: 41034764, vsLy: -8, vsDp: 2 },
+      { month: '3月 (MAR)', sales: 50019745, lySales: 52578321, dp: 52652363, vsLy: -5, vsDp: -5 },
+      { month: '4月 (APR)', sales: 50895582, lySales: 58671475, dp: 57186047, vsLy: -13, vsDp: -11 },
+    ];
+
+    const productDataSets = {
+      'cumulative': {
+        title: 'カテゴリー別 売上シェア (4/25 - 4/28 累計)',
+        desc: '4日間の実績に基づく、主要カテゴリーごとの売上構成比と販売点数です。',
+        categoryData: [
+          { name: 'Suits', sales: 638000, units: 9, fill: '#3E2723' },
+          { name: 'Jackets', sales: 750000, units: 13, fill: '#6D4C41' },
+          { name: 'Outerwear', sales: 692000, units: 24, fill: '#B8977E' },
+          { name: 'Trousers', sales: 1480000, units: 91, fill: '#475569' },
+          { name: 'Jersey', sales: 2460000, units: 210, fill: '#111827' },
+          { name: 'Knitwear', sales: 950000, units: 64, fill: '#8B6F56' },
+          { name: 'Shoes & Acc', sales: 830000, units: 97, fill: '#94A3B8' },
+          { name: 'Others', sales: 542233, units: 43, fill: '#CBD5E1' },
+        ],
+        categoryRankings: [
+          {
+            name: 'Suits', fill: '#3E2723',
+            items: [
+              { name: 'H-Huge-2Pcs-224', color: 'Black', sales: 289800, qty: 3 },
+              { name: 'L-Heston-241', color: 'Camel', sales: 140000, qty: 1 },
+              { name: 'P-Huge-2Pcs-242', color: 'Black', sales: 89600, qty: 1 },
+            ]
+          },
+          {
+            name: 'Jackets', fill: '#6D4C41',
+            items: [
+              { name: 'P-Hanry-J-WG-252', color: 'Black', sales: 194040, qty: 3 },
+              { name: 'J Ethereum', color: 'Green', sales: 61600, qty: 1 },
+              { name: 'P-Hanry-WG-253', color: 'Black', sales: 67760, qty: 1 },
+            ]
+          },
+          {
+            name: 'Outerwear', fill: '#B8977E',
+            items: [
+              { name: 'P-Crispian_1', color: 'Black', sales: 93000, qty: 3 },
+              { name: 'Callero21', color: 'Black', sales: 120120, qty: 2 },
+            ]
+          },
+          {
+            name: 'Trousers', fill: '#475569',
+            items: [
+              { name: 'P-Perin-RDS-PL', color: 'Black', sales: 143500, qty: 5 },
+              { name: 'T_Commuter-Hop', color: 'Green', sales: 117600, qty: 6 },
+              { name: 'Slice-Short', color: 'Black', sales: 101640, qty: 6 },
+              { name: 'H-Genius-224', color: 'Black', sales: 46200, qty: 2 },
+            ]
+          },
+          {
+            name: 'Jersey', fill: '#111827',
+            items: [
+              { name: 'Parlay 185', color: 'Black', sales: 220220, qty: 11 },
+              { name: 'Tiburt X', color: 'Black', sales: 173660, qty: 13 },
+              { name: 'C-Leoni 111', color: 'Black', sales: 95480, qty: 4 },
+              { name: 'Paddy Pro', color: 'Green', sales: 66325, qty: 5 },
+            ]
+          },
+          {
+            name: 'Knitwear', fill: '#8B6F56',
+            items: [
+              { name: 'L-Distratto', color: 'Camel', sales: 120280, qty: 4 },
+              { name: 'Fonna', color: 'Black', sales: 35640, qty: 2 },
+              { name: 'C-Jervasoni', color: 'Black', sales: 53900, qty: 2 },
+            ]
+          },
+          {
+            name: 'Shoes & Acc', fill: '#94A3B8',
+            items: [
+              { name: 'Gary Tenn_grithd', color: 'Black', sales: 60676, qty: 1 },
+              { name: 'Lidney Crossbody', color: 'Black', sales: 59282, qty: 2 },
+              { name: 'Catch 2.0', color: 'Black', sales: 45171, qty: 3 },
+            ]
+          },
+          {
+            name: 'Others', fill: '#CBD5E1',
+            items: [
+              { name: 'Malba 2 (Leather)', color: 'Black', sales: 68040, qty: 1 },
+              { name: 'Dimira (Dresses)', color: 'Black', sales: 65340, qty: 1 },
+              { name: 'Trunk 3P Spirit', color: 'Black', sales: 20559, qty: 3 },
+            ]
+          },
+        ]
+      },
+      '4/28': {
+        title: 'カテゴリー別 売上シェア (4/28 実績)',
+        desc: '4/28(火) の実績に基づく、カテゴリー別構成比とトップアイテムです。決定率が高く推移しました。',
+        categoryData: [
+          { name: 'Suits', sales: 150000, units: 3, fill: '#3E2723' },
+          { name: 'Jackets', sales: 150000, units: 4, fill: '#6D4C41' },
+          { name: 'Outerwear', sales: 150000, units: 8, fill: '#B8977E' },
+          { name: 'Trousers', sales: 350000, units: 20, fill: '#475569' },
+          { name: 'Jersey', sales: 600000, units: 45, fill: '#111827' },
+          { name: 'Knitwear', sales: 150000, units: 12, fill: '#8B6F56' },
+          { name: 'Shoes & Acc', sales: 100000, units: 10, fill: '#94A3B8' },
+          { name: 'Others', sales: 92891, units: 6, fill: '#CBD5E1' },
+        ],
+        categoryRankings: [
+          {
+            name: 'Suits', fill: '#3E2723',
+            items: [
+              { name: 'H-Huge-2Pcs-224', color: 'Black', sales: 96600, qty: 1 },
+            ]
+          },
+          {
+            name: 'Jackets', fill: '#6D4C41',
+            items: [
+              { name: 'P-Hanry-J-WG-252', color: 'Black', sales: 64680, qty: 1 },
+            ]
+          },
+          {
+            name: 'Outerwear', fill: '#B8977E',
+            items: [
+              { name: 'Callero21', color: 'Black', sales: 60060, qty: 1 },
+            ]
+          },
+          {
+            name: 'Trousers', fill: '#475569',
+            items: [
+              { name: 'P-Perin-RDS-PL', color: 'Black', sales: 28700, qty: 1 },
+              { name: 'T_Commuter-Hop', color: 'Green', sales: 19600, qty: 1 },
+              { name: 'Slice-Short', color: 'Black', sales: 16940, qty: 1 },
+            ]
+          },
+          {
+            name: 'Jersey', fill: '#111827',
+            items: [
+              { name: 'Parlay 185', color: 'Black', sales: 80080, qty: 4 },
+              { name: 'C-Tames', color: 'Black', sales: 16940, qty: 1 },
+              { name: 'Paddy Pro', color: 'Green', sales: 13265, qty: 1 },
+            ]
+          },
+          {
+            name: 'Knitwear', fill: '#8B6F56',
+            items: [
+              { name: 'C-Jervasio E', color: 'Black', sales: 25410, qty: 1 },
+              { name: 'L-Distratto', color: 'Camel', sales: 16740, qty: 1 },
+            ]
+          },
+          {
+            name: 'Shoes & Acc', fill: '#94A3B8',
+            items: [
+              { name: 'Lidney Crossbody', color: 'Black', sales: 29641, qty: 1 },
+              { name: 'Catch 2.0', color: 'Black', sales: 15057, qty: 1 },
+            ]
+          },
+          {
+            name: 'Others', fill: '#CBD5E1',
+            items: [
+              { name: 'Trunk 3P Power', color: 'Black', sales: 5400, qty: 1 },
+              { name: 'Twopack Sneaker', color: 'Black', sales: 1771, qty: 1 },
+            ]
+          },
+        ]
+      },
+      '4/25': {
+        title: 'カテゴリー別 売上シェア (4/25 実績)',
+        desc: '4/25(土) 初日の実績に基づく、カテゴリー別構成比とトップアイテムです。',
+        categoryData: [
+          { name: 'Suits', sales: 200000, units: 2, fill: '#3E2723' },
+          { name: 'Jackets', sales: 262000, units: 4, fill: '#6D4C41' },
+          { name: 'Outerwear', sales: 200000, units: 5, fill: '#B8977E' },
+          { name: 'Trousers', sales: 541000, units: 34, fill: '#475569' },
+          { name: 'Jersey', sales: 801000, units: 68, fill: '#111827' },
+          { name: 'Knitwear', sales: 350000, units: 23, fill: '#8B6F56' },
+          { name: 'Shoes & Acc', sales: 290000, units: 39, fill: '#94A3B8' },
+          { name: 'Others', sales: 193338, units: 15, fill: '#CBD5E1' },
+        ],
+        categoryRankings: [
+          {
+            name: 'Suits', fill: '#3E2723',
+            items: [
+              { name: 'L-Heston-241', color: 'Camel', sales: 140000, qty: 1 },
+              { name: 'H-Huge-2Pcs-224', color: 'Black', sales: 96600, qty: 1 },
+            ]
+          },
+          {
+            name: 'Jackets', fill: '#6D4C41',
+            items: [
+              { name: 'P-Hanry-J-WG-252', color: 'Black', sales: 64680, qty: 1 },
+            ]
+          },
+          {
+            name: 'Outerwear', fill: '#B8977E',
+            items: [
+              { name: 'P-Crispian_1', color: 'Black', sales: 93000, qty: 3 },
+            ]
+          },
+          {
+            name: 'Trousers', fill: '#475569',
+            items: [
+              { name: 'P-Perin-RDS-PL', color: 'Black', sales: 57400, qty: 2 },
+              { name: 'Slice-Short', color: 'Black', sales: 50820, qty: 3 },
+            ]
+          },
+          {
+            name: 'Jersey', fill: '#111827',
+            items: [
+              { name: 'Parlay 185', color: 'Black', sales: 80080, qty: 4 },
+              { name: 'Tiburt X', color: 'Black', sales: 57500, qty: 4 },
+            ]
+          },
+          {
+            name: 'Knitwear', fill: '#8B6F56',
+            items: [
+              { name: 'L-Distratto', color: 'Camel', sales: 43400, qty: 1 },
+              { name: 'K_Golf_V_0', color: 'Green', sales: 53900, qty: 2 },
+            ]
+          },
+          {
+            name: 'Shoes & Acc', fill: '#94A3B8',
+            items: [
+              { name: 'Gary Tenn_grithd', color: 'Black', sales: 60676, qty: 1 },
+              { name: 'Portland Derb It O', color: 'Black', sales: 34930, qty: 1 },
+            ]
+          },
+          {
+            name: 'Others', fill: '#CBD5E1',
+            items: [
+              { name: 'Dimira (Dresses)', color: 'Black', sales: 65340, qty: 1 },
+              { name: 'Trunk 3P Spirit', color: 'Black', sales: 13706, qty: 2 },
+            ]
+          }
+        ]
+      },
+      '4/26': {
+        title: 'カテゴリー別 売上シェア (4/26 実績)',
+        desc: '4/26(日) 2日目の実績に基づく、カテゴリー別構成比とトップアイテムです。',
+        categoryData: [
+          { name: 'Suits', sales: 188000, units: 2, fill: '#3E2723' },
+          { name: 'Jackets', sales: 200000, units: 3, fill: '#6D4C41' },
+          { name: 'Outerwear', sales: 200000, units: 6, fill: '#B8977E' },
+          { name: 'Trousers', sales: 479000, units: 31, fill: '#475569' },
+          { name: 'Jersey', sales: 739000, units: 62, fill: '#111827' },
+          { name: 'Knitwear', sales: 330000, units: 22, fill: '#8B6F56' },
+          { name: 'Shoes & Acc', sales: 260000, units: 36, fill: '#94A3B8' },
+          { name: 'Others', sales: 193328, units: 14, fill: '#CBD5E1' },
+        ],
+        categoryRankings: [
+          {
+            name: 'Suits', fill: '#3E2723',
+            items: [
+              { name: 'H-Huge-2Pcs-224', color: 'Black', sales: 96600, qty: 1 },
+            ]
+          },
+          {
+            name: 'Jackets', fill: '#6D4C41',
+            items: [
+              { name: 'P-Hanry-J-WG-252', color: 'Black', sales: 64680, qty: 1 },
+              { name: 'P-Hanry-WG-253', color: 'Black', sales: 67760, qty: 1 },
+            ]
+          },
+          {
+            name: 'Outerwear', fill: '#B8977E',
+            items: [
+              { name: 'Callero21', color: 'Black', sales: 60060, qty: 1 },
+            ]
+          },
+          {
+            name: 'Trousers', fill: '#475569',
+            items: [
+              { name: 'P-Perin-RDS-PL', color: 'Black', sales: 57400, qty: 2 },
+              { name: 'T_Commuter-Hop', color: 'Green', sales: 39200, qty: 2 },
+            ]
+          },
+          {
+            name: 'Jersey', fill: '#111827',
+            items: [
+              { name: 'Parlay 185', color: 'Black', sales: 60060, qty: 3 },
+              { name: 'Tiburt X', color: 'Black', sales: 57500, qty: 4 },
+            ]
+          },
+          {
+            name: 'Knitwear', fill: '#8B6F56',
+            items: [
+              { name: 'L-Distratto', color: 'Camel', sales: 43400, qty: 1 },
+              { name: 'C-Jervasoni', color: 'Black', sales: 26950, qty: 1 },
+            ]
+          },
+          {
+            name: 'Shoes & Acc', fill: '#94A3B8',
+            items: [
+              { name: 'Mair Backpack_G', color: 'Black', sales: 45276, qty: 1 },
+              { name: 'Colyn Derb al_O', color: 'Black', sales: 30800, qty: 1 },
+            ]
+          },
+          {
+            name: 'Others', fill: '#CBD5E1',
+            items: [
+              { name: 'Malba 2 (Leather)', color: 'Black', sales: 68040, qty: 1 },
+              { name: 'Darchivio (Dresses)', color: 'Black', sales: 51480, qty: 1 },
+            ]
+          }
+        ]
+      },
+      '4/27': {
+        title: 'カテゴリー別 売上シェア (4/27 実績)',
+        desc: '4/27(月) 雨天時の実績に基づく、カテゴリー別構成比とトップアイテムです。',
+        categoryData: [
+          { name: 'Suits', sales: 100000, units: 2, fill: '#3E2723' },
+          { name: 'Jackets', sales: 130000, units: 3, fill: '#6D4C41' },
+          { name: 'Outerwear', sales: 150000, units: 4, fill: '#B8977E' },
+          { name: 'Trousers', sales: 110000, units: 6, fill: '#475569' },
+          { name: 'Jersey', sales: 320000, units: 35, fill: '#111827' },
+          { name: 'Knitwear', sales: 120000, units: 7, fill: '#8B6F56' },
+          { name: 'Shoes & Acc', sales: 180000, units: 12, fill: '#94A3B8' },
+          { name: 'Others', sales: 105853, units: 8, fill: '#CBD5E1' },
+        ],
+        categoryRankings: [
+          {
+            name: 'Suits', fill: '#3E2723',
+            items: [
+              { name: 'H-Huge-2Pcs-224', color: 'Black', sales: 96600, qty: 1 },
+            ]
+          },
+          {
+            name: 'Jackets', fill: '#6D4C41',
+            items: [
+              { name: 'J Ethereum', color: 'Green', sales: 61600, qty: 1 },
+            ]
+          },
+          {
+            name: 'Outerwear', fill: '#B8977E',
+            items: [
+              { name: 'Callero21', color: 'Black', sales: 60060, qty: 1 },
+            ]
+          },
+          {
+            name: 'Trousers', fill: '#475569',
+            items: [
+              { name: 'T_Commuter-Hop', color: 'Green', sales: 19600, qty: 1 },
+              { name: 'Takane1-W', color: 'Black', sales: 17820, qty: 1 },
+            ]
+          },
+          {
+            name: 'Jersey', fill: '#111827',
+            items: [
+              { name: 'Paddy Pro', color: 'Green', sales: 53060, qty: 4 },
+              { name: 'Salbo X', color: 'Green', sales: 42952, qty: 3 },
+            ]
+          },
+          {
+            name: 'Knitwear', fill: '#8B6F56',
+            items: [
+              { name: 'Fonna', color: 'Black', sales: 17820, qty: 1 },
+              { name: 'L-Distratto', color: 'Camel', sales: 16740, qty: 1 },
+            ]
+          },
+          {
+            name: 'Shoes & Acc', fill: '#94A3B8',
+            items: [
+              { name: 'SKYTRAVELLER', color: 'Black', sales: 33390, qty: 1 },
+              { name: 'Catch 2.0', color: 'Black', sales: 30114, qty: 2 },
+            ]
+          },
+          {
+            name: 'Others', fill: '#CBD5E1',
+            items: [
+              { name: 'H-JOE-spread', color: 'Black', sales: 14850, qty: 1 },
+              { name: 'Trunk 3P Power', color: 'Black', sales: 5400, qty: 1 },
+            ]
+          }
+        ]
+      },
+      'lyToday': {
+        title: '', 
+        desc: '', 
+        categoryData: [
+          { name: 'Suits', sales: 150000, units: 2, fill: '#3E2723' },
+          { name: 'Jackets', sales: 150000, units: 3, fill: '#6D4C41' },
+          { name: 'Outerwear', sales: 150000, units: 5, fill: '#B8977E' },
+          { name: 'Trousers', sales: 280000, units: 18, fill: '#475569' },
+          { name: 'Jersey', sales: 520000, units: 45, fill: '#111827' },
+          { name: 'Knitwear', sales: 150000, units: 10, fill: '#8B6F56' },
+          { name: 'Shoes & Acc', sales: 200000, units: 15, fill: '#94A3B8' },
+          { name: 'Others', sales: 113978, units: 12, fill: '#CBD5E1' },
+        ],
+        categoryRankings: [
+          {
+            name: 'Suits', fill: '#3E2723',
+            items: [
+              { name: 'H-Huge-2Pcs-224', color: 'Black', sales: 193200, qty: 2 },
+            ]
+          },
+          {
+            name: 'Jackets', fill: '#6D4C41',
+            items: [
+              { name: 'P-Hanry-J-WG-252', color: 'Black', sales: 129360, qty: 2 },
+            ]
+          },
+          {
+            name: 'Outerwear', fill: '#B8977E',
+            items: [
+              { name: 'J Ethereum', color: 'Green', sales: 61600, qty: 1 },
+            ]
+          },
+          {
+            name: 'Jersey', fill: '#111827',
+            items: [
+              { name: 'Tiburt X', color: 'Black', sales: 144716, qty: 11 },
+              { name: 'Parlay 185', color: 'Black', sales: 100100, qty: 5 },
+            ]
+          },
+          {
+            name: 'Trousers', fill: '#475569',
+            items: [
+              { name: 'P-Perin-RDS-PL', color: 'Black', sales: 86100, qty: 3 },
+              { name: 'Slice-Short', color: 'Black', sales: 50820, qty: 3 },
+            ]
+          },
+          {
+            name: 'Knitwear', fill: '#8B6F56',
+            items: [
+              { name: 'L-Distratto', color: 'Camel', sales: 43400, qty: 1 },
+              { name: 'C-Jervasoni', color: 'Black', sales: 26950, qty: 1 },
+            ]
+          },
+          {
+            name: 'Shoes & Acc', fill: '#94A3B8',
+            items: [
+              { name: 'Gary Tenn_grithd', color: 'Black', sales: 60676, qty: 1 },
+              { name: 'Catch 2.0', color: 'Black', sales: 30114, qty: 2 },
+            ]
+          },
+          {
+            name: 'Others', fill: '#CBD5E1',
+            items: [
+              { name: 'Malba 2 (Leather)', color: 'Black', sales: 68040, qty: 1 },
+              { name: 'Trunk 3P Spirit', color: 'Black', sales: 13706, qty: 2 },
+            ]
+          }
+        ]
+      },
+      'LY': {
+        title: 'カテゴリー別 売上シェア (2025年 前年実績)',
+        desc: '前年(2025年)のデータに基づく、主要カテゴリーごとの売上構成比とトップアイテムです。今年のトレンドとの比較に活用してください。',
+        categoryData: [
+          { name: 'Suits', sales: 5500000, units: 80, fill: '#3E2723' },
+          { name: 'Jackets', sales: 6000000, units: 120, fill: '#6D4C41' },
+          { name: 'Outerwear', sales: 7000000, units: 150, fill: '#B8977E' },
+          { name: 'Trousers', sales: 14000000, units: 850, fill: '#475569' },
+          { name: 'Jersey', sales: 22000000, units: 2100, fill: '#111827' },
+          { name: 'Knitwear', sales: 11000000, units: 620, fill: '#8B6F56' },
+          { name: 'Shoes & Acc', sales: 9500000, units: 980, fill: '#94A3B8' },
+          { name: 'Others', sales: 6200000, units: 450, fill: '#CBD5E1' },
+        ],
+        categoryRankings: [
+          {
+            name: 'Suits', fill: '#3E2723',
+            items: [
+              { name: 'H-Huge-2Pcs-224', color: 'Black', sales: 2850000, qty: 32 },
+            ]
+          },
+          {
+            name: 'Jackets', fill: '#6D4C41',
+            items: [
+              { name: 'P-Hanry-J-WG-252', color: 'Black', sales: 1540000, qty: 25 },
+              { name: 'J Ethereum', color: 'Green', sales: 850000, qty: 15 },
+            ]
+          },
+          {
+            name: 'Outerwear', fill: '#B8977E',
+            items: [
+              { name: 'Callero21', color: 'Black', sales: 980000, qty: 18 },
+              { name: 'P-Crispian_1', color: 'Black', sales: 720000, qty: 12 },
+            ]
+          },
+          {
+            name: 'Jersey', fill: '#111827',
+            items: [
+              { name: 'Tiburt X', color: 'Black', sales: 3250000, qty: 310 },
+              { name: 'Parlay 185', color: 'Black', sales: 2800000, qty: 150 },
+            ]
+          },
+          {
+            name: 'Trousers', fill: '#475569',
+            items: [
+              { name: 'Slice-Short', color: 'Black', sales: 1550000, qty: 110 },
+              { name: 'P-Perin-RDS-PL', color: 'Black', sales: 1420000, qty: 65 },
+            ]
+          },
+          {
+            name: 'Knitwear', fill: '#8B6F56',
+            items: [
+              { name: 'L-Distratto', color: 'Camel', sales: 1250000, qty: 45 },
+              { name: 'C-Jervasoni', color: 'Black', sales: 980000, qty: 40 },
+            ]
+          },
+          {
+            name: 'Shoes & Acc', fill: '#94A3B8',
+            items: [
+              { name: 'Gary Tenn_grithd', color: 'Black', sales: 1150000, qty: 35 },
+              { name: 'Catch 2.0', color: 'Black', sales: 850000, qty: 45 },
+            ]
+          },
+          {
+            name: 'Others', fill: '#CBD5E1',
+            items: [
+              { name: 'Malba 2 (Leather)', color: 'Black', sales: 850000, qty: 15 },
+              { name: 'Dimira (Dresses)', color: 'Black', sales: 750000, qty: 12 },
+            ]
+          }
+        ]
+      }
+    };
+
+    const dates = initialDailyData.map(d => d.date);
+
+    const today = new Date();
+    const todayStr = `${today.getMonth() + 1}/${today.getDate()}(`; 
+    let initialDateKey = dates.find(d => d.startsWith(todayStr));
+    
+    if (!initialDateKey) {
+      const lastActualIndex = initialDailyData.map(d => d.actualSales !== undefined).lastIndexOf(true);
+      if (lastActualIndex >= 0 && lastActualIndex + 1 < initialDailyData.length) {
+         initialDateKey = initialDailyData[lastActualIndex + 1].date;
+      } else {
+         initialDateKey = initialDailyData[0].date;
+      }
+    }
+    const displayTodayStr = initialDateKey ? initialDateKey.split(' [')[0] : ''; 
+    const currentHour = today.getHours();
+    const currentHourStr = `${String(currentHour).padStart(2, '0')}-${String(currentHour + 1).padStart(2, '0')}`;
+
+    const IconUsers = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
+    const IconClock = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>;
+    const IconTarget = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>;
+    const IconBanknote = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>;
+    const IconTrendingUp = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>;
+    const IconGrid = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>;
+    const IconSplitSquare = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><line x1="3" x2="21" y1="12" y2="12"/></svg>;
+    const IconActivity = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>;
+    const IconShoppingBag = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>;
+    const IconBarChartIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>;
+    const IconChevronLeft = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>;
+    const IconChevronRight = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>;
+    const IconAlertCircle = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>;
+    const IconEdit = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>;
+    const IconSave = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>;
+    const IconX = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>;
+
+    const renderCustomizedLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent, index }) => {
+      const RADIAN = Math.PI / 180;
+      const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
+      const x = cx + radius * Math.cos(-midAngle * RADIAN);
+      const y = cy + radius * Math.sin(-midAngle * RADIAN);
+
+      if (percent < 0.04) return null; 
+
+      return (
+        <text x={x} y={y} fill="white" textAnchor="middle" dominantBaseline="central" fontSize="12" fontWeight="bold">
+          {`${(percent * 100).toFixed(1)}%`}
+        </text>
+      );
+    };
+
+    function App() {
+      const loadSavedData = () => {
+        const saved = localStorage.getItem('gwTrafficData');
+        if (saved) {
+          try {
+            return JSON.parse(saved);
+          } catch (e) {
+            console.error('Failed to parse saved data', e);
+          }
+        }
+        return initialDailyData;
+      };
+
+      const [dailyDataState, setDailyDataState] = useState(loadSavedData());
+      const [activeTab, setActiveTab] = useState('overview'); 
+      const [productViewDate, setProductViewDate] = useState('cumulative'); 
+      const [selectedDateKey, setSelectedDateKey] = useState(initialDateKey); 
+      
+      const [isEditing, setIsEditing] = useState(false);
+      const [editDateKey, setEditDateKey] = useState(initialDateKey);
+      const [editFormData, setEditFormData] = useState({});
+
+      const handleEditClick = () => {
+        const dataToEdit = dailyDataState.find(d => d.date === editDateKey) || {};
+        setEditFormData({
+          actualSales: dataToEdit.actualSales || '',
+          actualVisitors: dataToEdit.actualVisitors || '',
+          actualUpt: dataToEdit.actualUpt || '',
+          actualNspt: dataToEdit.actualNspt || '',
+          actualCvr: dataToEdit.actualCvr || '',
+          weather: dataToEdit.weather || '',
+          highTemp: dataToEdit.highTemp || '',
+          lowTemp: dataToEdit.lowTemp || ''
+        });
+        setIsEditing(true);
+      };
+
+      const handleSave = () => {
+        const newData = dailyDataState.map(d => {
+          if (d.date === editDateKey) {
+            const parseNum = (val) => val === '' || val === undefined ? undefined : Number(val);
+            const weather = editFormData.weather;
+            
+            return {
+              ...d,
+              actualSales: parseNum(editFormData.actualSales),
+              actualVisitors: parseNum(editFormData.actualVisitors),
+              actualUpt: parseNum(editFormData.actualUpt),
+              actualNspt: parseNum(editFormData.actualNspt),
+              actualCvr: parseNum(editFormData.actualCvr),
+              weather: weather || d.weather,
+              highTemp: parseNum(editFormData.highTemp) || d.highTemp,
+              lowTemp: parseNum(editFormData.lowTemp) || d.lowTemp,
+              visitorLabel: parseNum(editFormData.actualVisitors) ? '' : d.visitors
+            };
+          }
+          return d;
+        });
+        
+        setDailyDataState(newData);
+        localStorage.setItem('gwTrafficData', JSON.stringify(newData));
+        setIsEditing(false);
+      };
+
+      const handleInputChange = (e) => {
+        const { name, value } = e.target;
+        setEditFormData(prev => ({ ...prev, [name]: value }));
+      };
+
+      const handleEditDateChange = (e) => {
+        const newKey = e.target.value;
+        setEditDateKey(newKey);
+        const dataToEdit = dailyDataState.find(d => d.date === newKey) || {};
+        setEditFormData({
+          actualSales: dataToEdit.actualSales || '',
+          actualVisitors: dataToEdit.actualVisitors || '',
+          actualUpt: dataToEdit.actualUpt || '',
+          actualNspt: dataToEdit.actualNspt || '',
+          actualCvr: dataToEdit.actualCvr || '',
+          weather: dataToEdit.weather || '',
+          highTemp: dataToEdit.highTemp || '',
+          lowTemp: dataToEdit.lowTemp || ''
+        });
+      };
+
+      if (productViewDate === 'lyToday' && productDataSets['lyToday'].title === '') {
+        productDataSets['lyToday'].title = `カテゴリー別 売上シェア (前年 ${displayTodayStr} 実績)`;
+        productDataSets['lyToday'].desc = `前年同日(2025年${displayTodayStr})のデータに基づく、主要カテゴリーごとの売上構成比とトップアイテムです。本日の目標達成の参考にしてください。`;
+      }
+
+      const currentProductData = productDataSets[productViewDate];
+      const currentTotalSales = currentProductData.categoryData.reduce((sum, item) => sum + item.sales, 0);
+
+      const analytics = useMemo(() => {
+        const total = dailyDataState.reduce((sum, day) => sum + day.visitors, 0);
+        const avg = Math.round(total / dailyDataState.length);
+        
+        const totalDsp = 41842000;
+        const totalLySales = dailyDataState.reduce((sum, day) => sum + day.lySales, 0);
+        
+        let maxVisitor = 0;
+        let peak = { time: '', visitors: 0, date: '' };
+        
+        hourlyData.forEach(hour => {
+          dates.forEach(date => {
+            if(hour[date]) {
+              const val = hour[date].val;
+              if (val > maxVisitor) maxVisitor = val;
+              if (val > peak.visitors) {
+                peak = { time: hour.time, visitors: val, date };
+              }
+            }
+          });
+        });
+
+        const periodCompareData = hourlyData.map(hour => {
+          const firstHalfSum = hour['4/25(土) [実績]']?.val + hour['4/26(日) [実績]']?.val + hour['4/29(祝) [前年4/29]']?.val;
+          const weekdaySum = hour['4/27(月) [実績]']?.val + hour['4/28(火) [実績]']?.val + hour['4/30(木) [前年5/1]']?.val + hour['5/1(金) [前年5/2]']?.val;
+          const secondHalfSum = hour['5/2(土) [前年5/3]']?.val + hour['5/3(日) [前年5/4]']?.val + hour['5/4(祝) [前年5/5]']?.val + hour['5/5(祝) [前年5/6]']?.val + hour['5/6(休) [前年5/7]']?.val;
+          
+          return {
+            time: hour.time,
+            'GW前半(平均)': Math.round(firstHalfSum / 3),
+            '平日(平均)': Math.round(weekdaySum / 4),
+            'GW後半(平均)': Math.round(secondHalfSum / 5)
+          };
+        });
+
+        const selIdx = dates.indexOf(selectedDateKey);
+        const daysUpToSelected = dailyDataState.slice(0, selIdx + 1);
+        const pastDaysUpToSelected = daysUpToSelected.filter(d => d.actualSales !== undefined);
+
+        const cumActSales = pastDaysUpToSelected.reduce((sum, d) => sum + d.actualSales, 0);
+        const cumDspSales = daysUpToSelected.reduce((sum, d) => sum + d.dsp, 0);
+        const cumLySales = daysUpToSelected.reduce((sum, d) => sum + d.lySales, 0);
+        const cumActVisitors = pastDaysUpToSelected.reduce((sum, d) => sum + d.actualVisitors, 0);
+        const cumLyVisitors = daysUpToSelected.reduce((sum, d) => sum + d.visitors, 0);
+
+        const cumVsDsp = cumDspSales > 0 ? (cumActSales / cumDspSales) * 100 : 0;
+        const cumVsLy = cumLySales > 0 ? (cumActSales / cumLySales) * 100 : 0;
+        const cumVsLyVisitors = cumLyVisitors > 0 ? (cumActVisitors / cumLyVisitors) * 100 : 0;
+
+        return { 
+          total, avg, peak, maxVisitor, periodCompareData, totalDsp, totalLySales,
+          cumulative: { actSales: cumActSales, dspSales: cumDspSales, lySales: cumLySales, actVisitors: cumActVisitors, vsDsp: cumVsDsp, vsLy: cumVsLy, vsLyVisitors: cumVsLyVisitors }
+        };
+      }, [selectedDateKey, dailyDataState]);
+
+      const selectedIndex = dates.indexOf(selectedDateKey);
+      const selectedDayData = dailyDataState[selectedIndex];
+      const todayDataObj = dailyDataState.find(d => d.date === initialDateKey) || dailyDataState[0];
+
+      const handlePrevDay = () => {
+        if (selectedIndex > 0) setSelectedDateKey(dates[selectedIndex - 1]);
+      };
+      const handleNextDay = () => {
+        if (selectedIndex < dates.length - 1) setSelectedDateKey(dates[selectedIndex + 1]);
+      };
+
+      const diffLySales = selectedDayData?.actualSales ? Math.round((selectedDayData.actualSales / selectedDayData.lySales) * 100) - 100 : 0;
+      const diffDspSales = selectedDayData?.actualSales ? Math.round((selectedDayData.actualSales / selectedDayData.dsp) * 100) - 100 : 0;
+      const diffLyVisitors = selectedDayData?.actualSales ? Math.round((selectedDayData.actualVisitors / selectedDayData.visitors) * 100) - 100 : 0;
+      const diffLyUpt = selectedDayData?.actualSales ? Math.round((selectedDayData.actualUpt / selectedDayData.lyUpt) * 100) - 100 : 0;
+      const diffLyNspt = selectedDayData?.actualSales ? Math.round((selectedDayData.actualNspt / selectedDayData.lyNspt) * 100) - 100 : 0;
+      const diffLyCvr = selectedDayData?.actualSales ? (selectedDayData.actualCvr - selectedDayData.lyCvr).toFixed(1) : 0;
+
+      const getHeatmapStyle = (value) => {
+        if (value === 0) return { backgroundColor: '#FFFFFF', color: '#E5E7EB' };
+        const ratio = value / analytics.maxVisitor;
+        const intensity = Math.max(0.1, ratio);
+        return {
+          backgroundColor: `rgba(184, 151, 126, ${intensity})`,
+          color: ratio > 0.4 ? '#FFFFFF' : '#000000',
+          fontWeight: ratio > 0.6 ? 'bold' : 'normal'
+        };
+      };
+
+      const peakThisYear = analytics.peak.date ? analytics.peak.date.split(' [')[0] : '';
+
+      const DiffSpan = ({ value, isPt = false }) => {
+        if(value === undefined || isNaN(value)) return null;
+        const isPositive = value > 0;
+        const sign = isPositive ? '+' : '';
+        const colorClass = isPositive ? 'text-emerald-400' : 'text-red-400';
+        return <span className={`${colorClass} font-bold ml-1`}>{sign}{value}{isPt ? 'pt' : '%'}</span>;
+      };
+
+      const CustomXAxisTickGraph = ({ x, y, payload }) => {
+        const [thisDate] = payload.value.split(' ['); 
+        const isTodayCol = payload.value === initialDateKey;
+        const entry = dailyDataState.find(d => d.date === payload.value);
+        
+        return (
+          <g transform={`translate(${x},${y})`}>
+            {isTodayCol && <rect x={-30} y={2} width={60} height={60} fill="#FEF2F2" rx={4} />}
+            <text x={0} y={18} textAnchor="middle" fill={isTodayCol ? "#EF4444" : "#000000"} fontSize={12} fontWeight="bold">{thisDate}</text>
+            {entry && (
+               <g>
+                 <text x={0} y={38} textAnchor="middle" fontSize={14}>{entry.weather}</text>
+                 <text x={0} y={54} textAnchor="middle" fontSize={10} fontWeight="bold">
+                   <tspan fill="#EF4444">{entry.highTemp}°</tspan>
+                   <tspan fill="#9CA3AF">/</tspan>
+                   <tspan fill="#3B82F6">{entry.lowTemp}°</tspan>
+                 </text>
+               </g>
+            )}
+          </g>
+        );
+      };
+
+      const CustomTooltipGraph = ({ active, payload, label, isCurrency }) => {
+        if (active && payload && payload.length) {
+          const entry = dailyDataState.find(d => d.date === label);
+          const displayLabel = label ? label.split(' [')[0] : '';
+          
+          return (
+            <div className="bg-white p-3 border border-gray-200 rounded-lg shadow-lg text-sm min-w-[220px]">
+              <p className="font-bold border-b border-gray-100 pb-2 mb-2">{displayLabel}</p>
+              <div className="space-y-1.5">
+                {payload.map((p, i) => (
+                  <p key={i} style={{ color: p.color }} className="font-bold flex justify-between gap-4 text-xs">
+                    <span>{p.name}:</span>
+                    <span>
+                      {isCurrency 
+                        ? new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' }).format(p.value)
+                        : `${p.value.toLocaleString()} ${p.name.includes('率') ? '%' : '人'}`}
+                    </span>
+                  </p>
+                ))}
+              </div>
+              {entry && (
+                <div className="mt-3 pt-2 border-t border-gray-100 grid grid-cols-2 gap-2 text-[10px]">
+                   <div className="bg-gray-50 p-1.5 rounded text-center">
+                      <p className="text-gray-500 mb-0.5">今年天気</p>
+                      <p className="font-bold text-base leading-none mb-1">{entry.weather}</p>
+                      <p className="font-bold"><span className="text-red-500">{entry.highTemp}°</span> / <span className="text-blue-500">{entry.lowTemp}°</span></p>
+                   </div>
+                   <div className="bg-gray-50 p-1.5 rounded text-center opacity-70">
+                      <p className="text-gray-500 mb-0.5">前年天気</p>
+                      <p className="font-bold text-base leading-none mb-1">{entry.lyWeather}</p>
+                      <p className="font-bold"><span className="text-red-400">{entry.lyHighTemp}°</span> / <span className="text-blue-400">{entry.lyLowTemp}°</span></p>
+                   </div>
+                </div>
+              )}
+            </div>
+          );
+        }
+        return null;
+      };
+
+      return (
+        <div className="min-h-screen p-4 md:p-8 w-full max-w-7xl mx-auto space-y-6 pb-20 relative">
+            
+            {/* Header */}
+            <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex flex-col md:flex-row justify-between items-start xl:items-center gap-4">
+              <div className="flex flex-col">
+                <h1 className="text-3xl font-black text-black tracking-tight uppercase">
+                  Store Traffic <span className="text-[#B8977E]">Planning</span>
+                </h1>
+                <div className="flex items-center gap-2 mt-2 flex-wrap">
+                  <span className="px-2 py-0.5 bg-gray-100 text-gray-600 text-xs font-bold tracking-widest uppercase rounded">GW 2026</span>
+                  <span className="text-gray-300 text-sm hidden sm:inline">|</span>
+                  <p className="text-gray-500 text-sm font-bold tracking-wide">BOSS Outlet, Osaka, Rinku</p>
+                </div>
+              </div>
+              
+              <div className="flex flex-col items-end gap-3 w-full xl:w-auto">
+                {/* 編集ボタン */}
+                <button 
+                  onClick={handleEditClick}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-[#B8977E] text-white text-xs font-bold rounded-md hover:bg-[#8B6F56] transition-colors shadow-sm self-end"
+                >
+                  <IconEdit /> データを入力・編集
+                </button>
+
+                {/* Tabs */}
+                <div className="flex flex-wrap bg-gray-100 p-1 rounded-lg border border-gray-200 w-full xl:w-auto">
+                  <button 
+                    onClick={() => setActiveTab('overview')}
+                    className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-md text-xs sm:text-sm font-bold transition-all ${activeTab === 'overview' ? 'bg-black shadow text-white' : 'text-gray-500 hover:text-black'}`}
+                  >
+                    <IconTrendingUp /> <span className="hidden sm:inline">サマリー</span>
+                  </button>
+                  <button 
+                    onClick={() => setActiveTab('heatmap')}
+                    className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-md text-xs sm:text-sm font-bold transition-all ${activeTab === 'heatmap' ? 'bg-black shadow text-white' : 'text-gray-500 hover:text-black'}`}
+                  >
+                    <IconGrid /> <span className="hidden sm:inline">ヒートマップ</span>
+                  </button>
+                  <button 
+                    onClick={() => setActiveTab('compare')}
+                    className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-md text-xs sm:text-sm font-bold transition-all ${activeTab === 'compare' ? 'bg-black shadow text-white' : 'text-gray-500 hover:text-black'}`}
+                  >
+                    <IconSplitSquare /> <span className="hidden sm:inline">推移比較</span>
+                  </button>
+                  <button 
+                    onClick={() => setActiveTab('products')}
+                    className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-md text-xs sm:text-sm font-bold transition-all ${activeTab === 'products' ? 'bg-black shadow text-white' : 'text-gray-500 hover:text-black'}`}
+                  >
+                    <IconShoppingBag /> <span className="hidden sm:inline">商品動向</span>
+                  </button>
+                  <button 
+                    onClick={() => setActiveTab('monthly')}
+                    className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-md text-xs sm:text-sm font-bold transition-all ${activeTab === 'monthly' ? 'bg-black shadow text-white' : 'text-gray-500 hover:text-black'}`}
+                  >
+                    <IconBarChartIcon /> <span className="hidden sm:inline">月別推移</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Edit Modal / Panel */}
+            {isEditing && (
+              <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+                <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden fade-in">
+                  <div className="bg-gray-900 px-6 py-4 flex justify-between items-center text-white">
+                    <h3 className="font-bold flex items-center gap-2"><IconEdit /> 日次実績データの入力</h3>
+                    <button onClick={() => setIsEditing(false)} className="text-gray-400 hover:text-white"><IconX /></button>
+                  </div>
+                  
+                  <div className="p-6 space-y-5">
+                    <div>
+                      <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">入力する日付を選択</label>
+                      <select 
+                        value={editDateKey} 
+                        onChange={handleEditDateChange}
+                        className="w-full bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-[#B8977E] focus:border-[#B8977E] block p-2.5 font-bold"
+                      >
+                        {dates.map(d => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">売上 (Net Sales / 円)</label>
+                        <input type="number" name="actualSales" value={editFormData.actualSales} onChange={handleInputChange} className="w-full border border-gray-300 rounded-md p-2 text-sm font-bold" placeholder="未入力" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">客数 (Visitors / 人)</label>
+                        <input type="number" name="actualVisitors" value={editFormData.actualVisitors} onChange={handleInputChange} className="w-full border border-gray-300 rounded-md p-2 text-sm font-bold" placeholder="未入力" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">買上率 (CVR / %)</label>
+                        <input type="number" step="0.1" name="actualCvr" value={editFormData.actualCvr} onChange={handleInputChange} className="w-full border border-gray-300 rounded-md p-2 text-sm font-bold" placeholder="例: 8.5" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">セット率 (UPT)</label>
+                        <input type="number" step="0.01" name="actualUpt" value={editFormData.actualUpt} onChange={handleInputChange} className="w-full border border-gray-300 rounded-md p-2 text-sm font-bold" placeholder="例: 2.50" />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">客単価 (NS-PT / 円)</label>
+                        <input type="number" name="actualNspt" value={editFormData.actualNspt} onChange={handleInputChange} className="w-full border border-gray-300 rounded-md p-2 text-sm font-bold" placeholder="未入力" />
+                      </div>
+                    </div>
+                    
+                    <div className="border-t border-gray-100 pt-4 mt-2">
+                       <label className="block text-xs font-bold text-gray-500 uppercase mb-2">天候データ (Weather)</label>
+                       <div className="grid grid-cols-3 gap-3">
+                         <div>
+                           <select name="weather" value={editFormData.weather} onChange={handleInputChange} className="w-full border border-gray-300 rounded-md p-2 text-sm font-bold">
+                             <option value="">(変更なし)</option>
+                             <option value="☀️">☀️ 晴れ</option>
+                             <option value="⛅">⛅ 曇り</option>
+                             <option value="☔">☔ 雨</option>
+                             <option value="☁️">☁️ くもり</option>
+                           </select>
+                         </div>
+                         <div>
+                           <input type="number" name="highTemp" value={editFormData.highTemp} onChange={handleInputChange} className="w-full border border-gray-300 rounded-md p-2 text-sm font-bold text-red-500" placeholder="最高気温" />
+                         </div>
+                         <div>
+                           <input type="number" name="lowTemp" value={editFormData.lowTemp} onChange={handleInputChange} className="w-full border border-gray-300 rounded-md p-2 text-sm font-bold text-blue-500" placeholder="最低気温" />
+                         </div>
+                       </div>
+                    </div>
+                  </div>
+                  
+                  <div className="bg-gray-50 px-6 py-4 flex justify-end gap-3 border-t border-gray-200">
+                    <button onClick={() => setIsEditing(false)} className="px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-200 rounded-md transition-colors">キャンセル</button>
+                    <button onClick={handleSave} className="flex items-center gap-1.5 px-6 py-2 bg-black text-white text-sm font-bold rounded-md hover:bg-gray-800 transition-colors shadow-md">
+                      <IconSave /> 保存する
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* --- Tab 1: Overview --- */}
+            {activeTab === 'overview' && (
+              <div className="space-y-6 fade-in">
+                
+                {/* Daily Target (本日の目標 - 常に今日の日付を固定表示) */}
+                {todayDataObj && (
+                  <div className="bg-gradient-to-r from-[#B8977E] to-[#8B6F56] p-4 sm:p-6 rounded-xl shadow-lg border border-[#8B6F56] flex flex-col md:flex-row items-start md:items-center text-white gap-4">
+                    <div className="flex items-center gap-3 border-b md:border-b-0 border-white/20 pb-3 md:pb-0 md:pr-6 md:border-r">
+                      <div className="p-3 bg-white/20 rounded-md hidden sm:block"><IconTarget /></div>
+                      <div>
+                        <p className="text-[10px] sm:text-xs text-white/70 font-bold uppercase tracking-widest mb-0.5">Today's Target</p>
+                        <p className="text-lg sm:text-xl font-bold tracking-widest">{displayTodayStr}</p>
+                      </div>
+                    </div>
+                    <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 gap-y-4 gap-x-4 pl-0 md:pl-2">
+                      <div>
+                        <p className="text-xs sm:text-sm text-white/80 font-bold mb-1 uppercase tracking-wider">DSP (売上予算)</p>
+                        <p className="text-2xl sm:text-4xl font-black">{(todayDataObj.dsp / 10000).toLocaleString()}<span className="text-base font-medium ml-1 opacity-80">万円</span></p>
+                      </div>
+                      <div>
+                        <p className="text-xs sm:text-sm text-white/80 font-bold mb-1 uppercase tracking-wider">LY Sales (前年売上)</p>
+                        <p className="text-2xl sm:text-4xl font-black">{(todayDataObj.lySales / 10000).toLocaleString(undefined, {maximumFractionDigits: 1})}<span className="text-base font-medium ml-1 opacity-80">万円</span></p>
+                      </div>
+                      <div>
+                        <p className="text-xs sm:text-sm text-white/80 font-bold mb-1 uppercase tracking-wider">LY Visitors (前年客数)</p>
+                        <p className="text-2xl sm:text-4xl font-black">{todayDataObj.visitors}<span className="text-base font-medium ml-1 opacity-80">人</span></p>
+                      </div>
+                    </div>
+                    {/* Weather Block (This year vs Last year) */}
+                    <div className="flex items-center justify-center pl-0 md:pl-4 border-t md:border-t-0 md:border-l border-white/20 pt-4 md:pt-0 mt-2 md:mt-0">
+                      <div className="flex items-center gap-4">
+                        <div className="flex flex-col items-center">
+                          <span className="text-[10px] text-white/70 font-bold uppercase tracking-wider mb-0.5">This Year</span>
+                          <div className="flex items-center gap-1">
+                            <span className="text-2xl leading-none">{todayDataObj.weather}</span>
+                            <div className="text-[10px] font-bold flex flex-col leading-none gap-0.5">
+                              <span className="text-red-300">{todayDataObj.highTemp}°</span> 
+                              <span className="text-blue-300">{todayDataObj.lowTemp}°</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="w-px h-8 bg-white/30 hidden sm:block"></div>
+                        <div className="flex flex-col items-center opacity-70">
+                          <span className="text-[10px] text-white/70 font-bold uppercase tracking-wider mb-0.5">Last Year</span>
+                          <div className="flex items-center gap-1">
+                            <span className="text-xl leading-none">{todayDataObj.lyWeather}</span>
+                            <div className="text-[10px] font-bold flex flex-col leading-none gap-0.5">
+                              <span className="text-red-300">{todayDataObj.lyHighTemp}°</span> 
+                              <span className="text-blue-300">{todayDataObj.lyLowTemp}°</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Date Switcher */}
+                <div className="flex justify-between items-center bg-white p-2 rounded-xl shadow-sm border border-gray-200">
+                  <button 
+                    onClick={handlePrevDay} 
+                    disabled={selectedIndex === 0}
+                    className="p-3 text-gray-500 hover:text-black hover:bg-gray-100 rounded-lg disabled:opacity-20 transition-all cursor-pointer"
+                  >
+                    <IconChevronLeft />
+                  </button>
+                  <div className="text-center flex-1">
+                    <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-0.5">Selected Date</p>
+                    <h2 className="text-xl sm:text-2xl font-black text-black leading-none">{selectedDateKey.split(' [')[0]}</h2>
+                  </div>
+                  <button 
+                    onClick={handleNextDay} 
+                    disabled={selectedIndex === dates.length - 1}
+                    className="p-3 text-gray-500 hover:text-black hover:bg-gray-100 rounded-lg disabled:opacity-20 transition-all cursor-pointer"
+                  >
+                    <IconChevronRight />
+                  </button>
+                </div>
+
+                {/* 2-Column Layout for Flash Sales & Cumulative */}
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 fade-in" key={`actuals-${selectedDateKey}`}>
+                  
+                  {/* 最新実績速報バー */}
+                  <div className="bg-gray-900 p-4 sm:p-6 rounded-xl shadow-lg border border-gray-800 flex flex-col text-white gap-4 relative min-h-[220px]">
+                    <div className="flex items-center justify-between border-b border-gray-800 pb-3">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2 bg-[#B8977E] rounded-md hidden sm:block"><IconActivity /></div>
+                        <p className="text-base sm:text-lg font-bold text-gray-200 tracking-wide">Daily Actuals <span className="text-sm font-normal text-gray-500 ml-2">({selectedDateKey.split(' [')[0]})</span></p>
+                      </div>
+                    </div>
+                    
+                    {selectedDayData && selectedDayData.actualSales !== undefined ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-6 gap-x-4 mt-2">
+                        <div className="col-span-2 sm:col-span-1">
+                          <p className="text-xs sm:text-sm text-gray-400 font-bold mb-1 uppercase tracking-wider">Net Sales (売上)</p>
+                          <p className="text-xl sm:text-3xl font-black text-[#B8977E]">{(selectedDayData.actualSales / 10000).toFixed(1)}<span className="text-base font-medium ml-1 text-gray-300">万円</span></p>
+                          <div className="mt-2 space-y-1">
+                            <p className="text-xs sm:text-sm text-gray-400">予算比: <DiffSpan value={diffDspSales} /></p>
+                            <p className="text-xs sm:text-sm text-gray-400">LY比: <DiffSpan value={diffLySales} /></p>
+                          </div>
+                        </div>
+                        <div>
+                          <p className="text-xs sm:text-sm text-gray-400 font-bold mb-1 uppercase tracking-wider">Visitors (客数)</p>
+                          <p className="text-xl sm:text-3xl font-black text-white">{selectedDayData.actualVisitors}<span className="text-base font-medium ml-1 text-gray-300">人</span></p>
+                          <div className="mt-2">
+                            <p className="text-xs sm:text-sm text-gray-400">LY比: <DiffSpan value={diffLyVisitors} /></p>
+                          </div>
+                        </div>
+                        <div>
+                          <p className="text-xs sm:text-sm text-gray-400 font-bold mb-1 uppercase tracking-wider">CVR (買上率)</p>
+                          <p className="text-xl sm:text-3xl font-black text-white">{selectedDayData.actualCvr}<span className="text-base font-medium ml-1 text-gray-300">%</span></p>
+                          <div className="mt-2">
+                            <p className="text-xs sm:text-sm text-gray-400">LY比: <DiffSpan value={diffLyCvr} isPt={true} /></p>
+                          </div>
+                        </div>
+                        <div>
+                          <p className="text-xs sm:text-sm text-gray-400 font-bold mb-1 uppercase tracking-wider">UPT (セット率)</p>
+                          <p className="text-xl sm:text-3xl font-black text-white">{selectedDayData.actualUpt}</p>
+                          <div className="mt-2">
+                            <p className="text-xs sm:text-sm text-gray-400">LY比: <DiffSpan value={diffLyUpt} /></p>
+                          </div>
+                        </div>
+                        <div className="col-span-2 sm:col-span-2">
+                          <p className="text-xs sm:text-sm text-gray-400 font-bold mb-1 uppercase tracking-wider">NS-PT (客単価)</p>
+                          <p className="text-xl sm:text-3xl font-black text-white">{selectedDayData.actualNspt.toLocaleString()}<span className="text-base font-medium ml-1 text-gray-300">円</span></p>
+                          <div className="mt-2">
+                            <p className="text-xs sm:text-sm text-gray-400">LY比: <DiffSpan value={diffLyNspt} /></p>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex-1 flex flex-col items-center justify-center text-gray-500 pb-2">
+                         <IconAlertCircle />
+                         <p className="mt-3 font-bold text-sm">この日の実績データはまだありません</p>
+                         <p className="text-xs mt-1 opacity-70">右上の「Edit」から入力できます</p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 累計実績バー */}
+                  <div className="bg-gray-900 p-4 sm:p-6 rounded-xl shadow-lg border border-gray-800 flex flex-col text-white gap-4 relative overflow-hidden">
+                    <div className="absolute top-0 right-0 -mr-6 -mt-6 opacity-[0.03]">
+                       <IconTarget size={160} />
+                    </div>
+                    <div className="flex items-center gap-3 border-b border-gray-800 pb-3 relative z-10">
+                      <div className="p-2 bg-gray-700 rounded-md hidden sm:block"><IconBanknote /></div>
+                      <p className="text-base sm:text-lg font-bold text-gray-200 tracking-wide">Cumulative <span className="text-sm font-normal text-gray-500 ml-2">(GW累計: 4/25〜{selectedDateKey.split(' [')[0]})</span></p>
+                    </div>
+                    
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-6 gap-x-4 relative z-10">
+                      <div className="col-span-2 sm:col-span-1">
+                        <p className="text-xs sm:text-sm text-gray-400 font-bold mb-1 uppercase tracking-wider">Cum. Sales (累計売上)</p>
+                        <p className="text-xl sm:text-3xl font-black text-[#B8977E]">{(analytics.cumulative.actSales / 10000).toFixed(1)}<span className="text-base font-medium ml-1 text-gray-300">万円</span></p>
+                        <div className="mt-2 space-y-1">
+                          <p className="text-xs sm:text-sm text-gray-400">予算比: <span className={`font-bold ${analytics.cumulative.vsDsp >= 100 ? 'text-emerald-400' : 'text-red-400'}`}>{analytics.cumulative.vsDsp.toFixed(1)}%</span></p>
+                          <p className="text-xs sm:text-sm text-gray-400">LY比: <span className={`font-bold ${analytics.cumulative.vsLy >= 100 ? 'text-emerald-400' : 'text-red-400'}`}>{analytics.cumulative.vsLy.toFixed(1)}%</span></p>
+                        </div>
+                      </div>
+                      
+                      <div>
+                        <p className="text-xs sm:text-sm text-gray-400 font-bold mb-1 uppercase tracking-wider">Cum. DSP (累計予算)</p>
+                        <p className="text-xl sm:text-3xl font-black text-white">{(analytics.cumulative.dspSales / 10000).toFixed(1)}<span className="text-base font-medium ml-1 text-gray-300">万円</span></p>
+                        <div className="mt-2">
+                          <p className="text-xs sm:text-sm text-gray-400">LY累計: {(analytics.cumulative.lySales / 10000).toFixed(1)}万円</p>
+                        </div>
+                      </div>
+
+                      <div>
+                        <p className="text-xs sm:text-sm text-gray-400 font-bold mb-1 uppercase tracking-wider">Cum. Visitors (累計客数)</p>
+                        <p className="text-xl sm:text-3xl font-black text-white">{analytics.cumulative.actVisitors.toLocaleString()}<span className="text-base font-medium ml-1 text-gray-300">人</span></p>
+                        <div className="mt-2">
+                           <p className="text-xs sm:text-sm text-gray-400">LY比: <span className={`font-bold ${analytics.cumulative.vsLyVisitors >= 100 ? 'text-emerald-400' : 'text-red-400'}`}>{analytics.cumulative.vsLyVisitors.toFixed(1)}%</span></p>
+                        </div>
+                      </div>
+                    </div>
+                    
+                    {/* 全体予算への進捗 */}
+                    <div className="mt-auto pt-4 border-t border-gray-800 relative z-10">
+                       <div className="flex justify-between text-xs sm:text-sm text-gray-400 mb-1.5">
+                          <span className="uppercase tracking-wider font-bold text-[#B8977E]">Total Target Progress (期間全体 予算進捗率)</span>
+                          <span className="font-bold text-white">{(analytics.cumulative.actSales / analytics.totalDsp * 100).toFixed(1)}%</span>
+                       </div>
+                       <div className="w-full bg-gray-800 rounded-full h-2.5">
+                          <div className="bg-[#B8977E] h-2.5 rounded-full" style={{ width: `${Math.min((analytics.cumulative.actSales / analytics.totalDsp * 100), 100)}%` }}></div>
+                       </div>
+                       <div className="flex justify-between text-[10px] text-gray-500 mt-1">
+                          <span>0</span>
+                          <span>Target: {(analytics.totalDsp / 10000).toLocaleString()}万円</span>
+                       </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* KPI Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 pt-2">
+                  <div className="bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-gray-200 flex items-center gap-4">
+                    <div className="p-3 bg-black text-white rounded-lg"><IconUsers /></div>
+                    <div>
+                      <p className="text-sm font-bold text-gray-500">期間全体(12日) 総来店予測</p>
+                      <div className="flex items-baseline gap-1 mt-1">
+                        <h3 className="text-2xl sm:text-3xl font-black text-black">{analytics.total.toLocaleString()}</h3>
+                        <span className="text-base font-medium text-gray-500">人</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-gray-200 flex items-center gap-4">
+                    <div className="p-3 bg-gray-100 text-black border border-gray-200 rounded-lg"><IconClock /></div>
+                    <div>
+                      <p className="text-sm font-bold text-gray-500">最大ピーク予測</p>
+                      <h3 className="text-lg sm:text-xl font-black text-black leading-tight mt-1">{peakThisYear} <br/> <span className="text-xl sm:text-2xl">{analytics.peak.time}</span></h3>
+                    </div>
+                  </div>
+
+                  <div className="bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-gray-200 flex items-center gap-4">
+                    <div className="p-3 bg-[#B8977E] text-white rounded-lg"><IconTarget /></div>
+                    <div>
+                      <p className="text-sm font-bold text-gray-500">期間全体(12日) DSP(予算)</p>
+                      <div className="flex items-baseline gap-1 mt-1">
+                        <h3 className="text-2xl sm:text-3xl font-black text-black">{(analytics.totalDsp / 10000).toLocaleString(undefined, {maximumFractionDigits: 1})}</h3>
+                        <span className="text-base font-medium text-gray-500">万円</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-gray-200 flex items-center gap-4">
+                    <div className="p-3 bg-white text-black border-2 border-black rounded-lg"><IconBanknote /></div>
+                    <div>
+                      <p className="text-sm font-bold text-gray-500">期間全体(12日) LY売上</p>
+                      <div className="flex items-baseline gap-1 mt-1">
+                        <h3 className="text-2xl sm:text-3xl font-black text-black">{(analytics.totalLySales / 10000).toLocaleString(undefined, {maximumFractionDigits: 0})}</h3>
+                        <span className="text-base font-medium text-gray-500">万円</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Charts */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* 来店者推移 */}
+                  <div className="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-gray-200 relative">
+                    <h2 className="text-base sm:text-lg font-bold text-black mb-6 border-b border-gray-100 pb-2">日別 総来店者数推移</h2>
+                    <div className="overflow-x-auto pb-2">
+                      <div className="h-[250px] sm:h-[320px] min-w-[750px] w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={dailyDataState} margin={{ top: 30, right: 0, left: -20, bottom: 0 }}>
+                            {selectedDateKey && <ReferenceArea x={selectedDateKey} fill="#EF4444" fillOpacity={0.08} />}
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
+                            <XAxis dataKey="date" axisLine={false} tickLine={false} tick={<CustomXAxisTickGraph />} interval={0} height={70} />
+                            <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#4B5563' }} />
+                            <Tooltip content={<CustomTooltipGraph />} cursor={{ fill: '#F3F4F6' }} />
+                            <Legend verticalAlign="top" height={36} iconType="circle" wrapperStyle={{ fontWeight: 'bold', fontSize: 11 }} />
+                            <Bar name="予測 (LY等)" dataKey="visitors" radius={[4, 4, 0, 0]} maxBarSize={30}>
+                              {
+                                dailyDataState.map((entry, index) => {
+                                  let cellColor = '#E5E7EB'; 
+                                  if (!entry.actualVisitors) {
+                                    if (entry.period === '後半') cellColor = '#B8977E';
+                                    else if (entry.period === '平日') cellColor = '#9CA3AF';
+                                    else cellColor = '#4B5563'; 
+                                  }
+                                  return <Cell key={`cell-${index}`} fill={cellColor} />
+                                })
+                              }
+                              <LabelList dataKey="visitorLabel" position="top" style={{ fill: '#6B7280', fontSize: 10, fontWeight: 'bold' }} dy={-5} />
+                            </Bar>
+                            <Bar name="今年実績" dataKey="actualVisitors" fill="#000000" radius={[4, 4, 0, 0]} maxBarSize={30}>
+                               <LabelList dataKey="actualVisitors" position="top" style={{ fill: '#000000', fontSize: 11, fontWeight: 'bold' }} dy={-5} />
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 売上推移 */}
+                  <div className="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-gray-200">
+                    <h2 className="text-base sm:text-lg font-bold text-black mb-6 border-b border-gray-100 pb-2">日別 DSP(予算) vs 売上</h2>
+                    <div className="overflow-x-auto pb-2">
+                      <div className="h-[250px] sm:h-[320px] min-w-[750px] w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={dailyDataState} margin={{ top: 30, right: 0, left: 10, bottom: 0 }}>
+                            {selectedDateKey && <ReferenceArea x={selectedDateKey} fill="#EF4444" fillOpacity={0.08} />}
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
+                            <XAxis dataKey="date" axisLine={false} tickLine={false} tick={<CustomXAxisTickGraph />} interval={0} height={70} />
+                            <YAxis 
+                              axisLine={false} 
+                              tickLine={false} 
+                              tick={{ fontSize: 12, fill: '#4B5563' }} 
+                              tickFormatter={(value) => `${value / 10000}万`}
+                              width={50}
+                            />
+                            <Tooltip content={<CustomTooltipGraph isCurrency={true} />} cursor={{ fill: '#F3F4F6' }} />
+                            <Legend verticalAlign="top" height={36} iconType="circle" wrapperStyle={{ fontWeight: 'bold', fontSize: 11 }} />
+                            <Bar name="DSP (予算)" dataKey="dsp" fill="#B8977E" radius={[4, 4, 0, 0]} maxBarSize={20} />
+                            <Bar name="LY (前年)" dataKey="lySales" fill="#9CA3AF" radius={[4, 4, 0, 0]} maxBarSize={20} />
+                            <Bar name="今年実績" dataKey="actualSales" fill="#000000" radius={[4, 4, 0, 0]} maxBarSize={20} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                
+                <div className="flex flex-wrap justify-center gap-4 sm:gap-8 mt-2 text-xs sm:text-sm font-bold text-gray-700">
+                  <div className="flex items-center gap-2"><span className="w-4 h-4 rounded bg-[#4B5563]"></span> 予測:GW前半</div>
+                  <div className="flex items-center gap-2"><span className="w-4 h-4 rounded bg-[#9CA3AF]"></span> 予測:谷間平日</div>
+                  <div className="flex items-center gap-2"><span className="w-4 h-4 rounded bg-[#B8977E]"></span> 予測:GW後半</div>
+                  <div className="flex items-center gap-2"><span className="w-4 h-4 rounded bg-[#000000]"></span> 今年実績</div>
+                </div>
+              </div>
+            )}
+
+            {/* --- Tab 2: Heatmap --- */}
+            {activeTab === 'heatmap' && (
+              <div className="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-gray-200 fade-in">
+                <div className="mb-6 border-b border-gray-100 pb-4 flex justify-between items-end">
+                  <div>
+                    <h2 className="text-base sm:text-lg font-bold text-black">時間帯別 混雑度ヒートマップ</h2>
+                    <p className="text-xs sm:text-sm font-medium text-gray-500 mt-1">※実績がある日は今年の実績客数に基づき表示しています。</p>
+                  </div>
+                  {initialDateKey && <div className="text-xs font-bold text-red-500 bg-red-50 px-2 py-1 rounded">TODAY: {initialDateKey.split(' [')[0]}</div>}
+                </div>
+                
+                <div className="overflow-x-auto pb-4">
+                  <table className="w-full min-w-[750px] border-collapse">
+                    <thead>
+                      <tr>
+                        <th className="p-3 sm:p-4 text-left text-sm font-bold text-black border-b-2 border-black bg-white sticky left-0 z-10">時間帯</th>
+                        {dates.map(date => {
+                          const isTodayCol = date === initialDateKey;
+                          const [thisDate] = date.split(' [');
+                          const entry = dailyDataState.find(d => d.date === date);
+                          return (
+                            <th key={date} className={`p-2 sm:p-3 text-center border-b-2 transition-colors align-bottom ${isTodayCol ? 'border-red-500 bg-red-50 text-red-600' : 'border-black bg-white text-black'}`}>
+                              <div className="text-xs sm:text-sm font-bold flex flex-col items-center gap-1">
+                                {isTodayCol && <span className="text-[10px] bg-red-500 text-white px-1.5 py-0.5 rounded-full leading-none shadow-sm">TODAY</span>}
+                                {thisDate}
+                              </div>
+                              {entry && (
+                                <div className="mt-2 flex flex-col items-center justify-center w-full">
+                                  <div className="grid grid-cols-2 gap-1 w-full bg-gray-50/80 rounded py-1 px-1">
+                                    <div className="flex flex-col items-center border-r border-gray-200" title={`今年気温: ${entry.highTemp}°/${entry.lowTemp}°`}>
+                                      <span className="text-[8px] text-gray-400 leading-none">今年</span>
+                                      <span className="text-sm leading-none mt-0.5">{entry.weather}</span>
+                                    </div>
+                                    <div className="flex flex-col items-center opacity-60" title={`前年気温: ${entry.lyHighTemp}°/${entry.lyLowTemp}°`}>
+                                      <span className="text-[8px] text-gray-400 leading-none">前年</span>
+                                      <span className="text-sm leading-none mt-0.5">{entry.lyWeather}</span>
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+                            </th>
+                          )
+                        })}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {hourlyData.map((row) => {
+                        const isCurrentHour = row.time === currentHourStr;
+                        return (
+                          <tr key={row.time} className={`border-b last:border-0 transition-colors ${isCurrentHour ? 'bg-red-50/50 border-red-200' : 'border-gray-100 hover:bg-gray-50'}`}>
+                            <td className={`p-2 sm:p-3 text-xs sm:text-sm font-bold bg-white sticky left-0 border-r border-gray-100 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)] ${isCurrentHour ? 'text-red-600' : 'text-gray-600'}`}>
+                              <div className="flex items-center justify-between pr-1">
+                                <span>{row.time}</span>
+                                {isCurrentHour && (
+                                  <span className="flex h-2.5 w-2.5 relative">
+                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500"></span>
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            {dates.map(date => {
+                              const isTodayCol = date === initialDateKey;
+                              const isCurrentCell = isTodayCol && isCurrentHour;
+                              const cellData = row[date] || { val: 0, ly: 0 };
+                              return (
+                                <td key={`${row.time}-${date}`} className={`p-1 ${isTodayCol ? 'bg-red-50 border-x border-red-100' : ''}`}>
+                                  <div 
+                                    className={`w-full h-11 sm:h-14 flex flex-col items-center justify-center rounded-md transition-all hover:scale-[1.05] ${isCurrentCell ? 'ring-2 ring-red-600 ring-offset-2 shadow-md z-10 relative' : (isTodayCol ? 'ring-2 ring-red-400 ring-offset-1' : '')}`}
+                                    style={getHeatmapStyle(cellData.val)}
+                                  >
+                                    <span className={`text-xs sm:text-sm font-bold ${isCurrentCell || isTodayCol ? 'font-black' : ''}`}>
+                                      {cellData.val > 0 ? cellData.val : '-'}
+                                    </span>
+                                    {cellData.ly > 0 && (
+                                      <span className="text-[9px] sm:text-[10px] opacity-70 font-normal mt-[-2px]">
+                                        LY: {cellData.ly}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                              )
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                
+                <div className="mt-4 sm:mt-8 flex items-center justify-end gap-2 sm:gap-3 text-xs sm:text-sm font-bold text-black">
+                  <span className="text-gray-400">空いている</span>
+                  <div className="flex w-24 sm:w-40 h-3 sm:h-4 rounded-full border border-gray-200" style={{ background: 'linear-gradient(to right, #FFFFFF, #B8977E)' }}></div>
+                  <span>混雑している</span>
+                </div>
+              </div>
+            )}
+
+            {/* --- Tab 3: Compare --- */}
+            {activeTab === 'compare' && (
+              <div className="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-gray-200 fade-in">
+                <div className="mb-6 border-b border-gray-100 pb-4">
+                  <h2 className="text-base sm:text-lg font-bold text-black">GW前半・後半・平日の平均推移比較</h2>
+                  <p className="text-xs sm:text-sm font-medium text-gray-500 mt-1">今年のGW前半(実績含む)・谷間の平日・GW後半それぞれの「1日あたりの平均客数推移」です。</p>
+                </div>
+                
+                <div className="overflow-x-auto pb-2">
+                  <div className="h-[300px] sm:h-[450px] min-w-[750px] w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={analytics.periodCompareData} margin={{ top: 20, right: 10, left: -20, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="colorFirst" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#000000" stopOpacity={0.2}/>
+                            <stop offset="95%" stopColor="#000000" stopOpacity={0}/>
+                          </linearGradient>
+                          <linearGradient id="colorWeekday" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#9CA3AF" stopOpacity={0.3}/>
+                            <stop offset="95%" stopColor="#9CA3AF" stopOpacity={0}/>
+                          </linearGradient>
+                          <linearGradient id="colorSecond" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#B8977E" stopOpacity={0.4}/>
+                            <stop offset="95%" stopColor="#B8977E" stopOpacity={0}/>
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
+                        <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#4B5563', fontWeight: 'bold' }} dy={10} />
+                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#4B5563' }} />
+                        <Tooltip 
+                          contentStyle={{ borderRadius: '8px', border: '1px solid #E5E7EB', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', fontWeight: 'bold' }}
+                        />
+                        <Legend verticalAlign="top" height={36} iconType="circle" wrapperStyle={{ fontWeight: 'bold', fontSize: 12 }} />
+                        
+                        <Area 
+                          type="monotone" 
+                          dataKey="GW前半(平均)" 
+                          stroke="#000000" 
+                          strokeWidth={3}
+                          fillOpacity={1} 
+                          fill="url(#colorFirst)" 
+                          activeDot={{ r: 6 }}
+                        />
+                        <Area 
+                          type="monotone" 
+                          dataKey="平日(平均)" 
+                          stroke="#9CA3AF" 
+                          strokeWidth={3}
+                          fillOpacity={1} 
+                          fill="url(#colorWeekday)" 
+                          activeDot={{ r: 6 }}
+                        />
+                        <Area 
+                          type="monotone" 
+                          dataKey="GW後半(平均)" 
+                          stroke="#B8977E" 
+                          strokeWidth={4}
+                          fillOpacity={1} 
+                          fill="url(#colorSecond)" 
+                          activeDot={{ r: 7, strokeWidth: 0 }}
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                <div className="mt-6 bg-gray-50 p-4 sm:p-5 rounded-xl border border-gray-200 text-sm text-black space-y-3">
+                  <h4 className="font-bold flex items-center gap-2 text-sm sm:text-base"><IconTrendingUp /> 分析・インサイト</h4>
+                  <ul className="list-disc list-inside space-y-2 ml-1 text-xs sm:text-sm text-gray-700 font-medium leading-relaxed">
+                    <li><strong>4/28(火) 実績の振り返り：</strong> 本日は天候も回復し、売上は1,742,891円（LY比+2%）と前年を上回る結果となりました。特に買上率(CVR)が12.4%と高く、目的買いのお客様をしっかりと獲得できたことが好調の要因です。客単価も44,689円と高い水準を維持しています。</li>
+                    <li><strong>4/27(月) 実績の振り返り：</strong> 売上は1,172,676円（LY比-32%、予算比-35%）、客数は367人（LY比-9%）となりました。UPTが2.20と前年（2.89）を下回っているため、複数点購入を促すアプローチが今後の課題です。</li>
+                    <li><strong>圧倒的な後半への偏り：</strong> GW前半の平均ピークが約120〜140人/時であるのに対し、GW後半は約200人/時近くまで伸びており、後半日程（5/2〜）に集客が大きく偏る予測です。</li>
+                  </ul>
+                </div>
+              </div>
+            )}
+
+            {/* --- Tab 4: Products --- */}
+            {activeTab === 'products' && (
+              <div className="space-y-6 fade-in">
+                
+                {/* 期間切り替え用のトグル */}
+                <div className="flex items-center gap-2 mb-4 bg-gray-200 p-1 rounded-lg w-max shadow-inner overflow-x-auto max-w-full">
+                  <button 
+                    onClick={() => setProductViewDate('cumulative')} 
+                    className={`whitespace-nowrap px-4 py-2 text-xs sm:text-sm font-bold rounded-md transition-all ${productViewDate === 'cumulative' ? 'bg-white shadow text-black' : 'text-gray-500 hover:text-black'}`}
+                  >
+                    累計 (4/25 - 4/28)
+                  </button>
+                  <button 
+                    onClick={() => setProductViewDate('4/25')} 
+                    className={`whitespace-nowrap px-4 py-2 text-xs sm:text-sm font-bold rounded-md transition-all ${productViewDate === '4/25' ? 'bg-white shadow text-black' : 'text-gray-500 hover:text-black'}`}
+                  >
+                    4/25(土)
+                  </button>
+                  <button 
+                    onClick={() => setProductViewDate('4/26')} 
+                    className={`whitespace-nowrap px-4 py-2 text-xs sm:text-sm font-bold rounded-md transition-all ${productViewDate === '4/26' ? 'bg-white shadow text-black' : 'text-gray-500 hover:text-black'}`}
+                  >
+                    4/26(日)
+                  </button>
+                  <button 
+                    onClick={() => setProductViewDate('4/27')} 
+                    className={`whitespace-nowrap px-4 py-2 text-xs sm:text-sm font-bold rounded-md transition-all ${productViewDate === '4/27' ? 'bg-white shadow text-black' : 'text-gray-500 hover:text-black'}`}
+                  >
+                    4/27(月)
+                  </button>
+                  <button 
+                    onClick={() => setProductViewDate('4/28')} 
+                    className={`whitespace-nowrap px-4 py-2 text-xs sm:text-sm font-bold rounded-md transition-all ${productViewDate === '4/28' ? 'bg-white shadow text-black' : 'text-gray-500 hover:text-black'}`}
+                  >
+                    4/28(火)
+                  </button>
+                  <div className="w-px h-6 bg-gray-300 mx-1"></div>
+                  <button 
+                    onClick={() => setProductViewDate('lyToday')} 
+                    className={`whitespace-nowrap px-4 py-2 text-xs sm:text-sm font-bold rounded-md transition-all flex items-center gap-1 ${productViewDate === 'lyToday' ? 'bg-[#B8977E] shadow text-white' : 'text-gray-600 hover:text-black hover:bg-gray-300'}`}
+                  >
+                    前年の今日 ({displayTodayStr} LY)
+                  </button>
+                  <button 
+                    onClick={() => setProductViewDate('LY')} 
+                    className={`whitespace-nowrap px-4 py-2 text-xs sm:text-sm font-bold rounded-md transition-all flex items-center gap-1 ${productViewDate === 'LY' ? 'bg-gray-800 shadow text-white' : 'text-gray-600 hover:text-black hover:bg-gray-300'}`}
+                  >
+                    前年実績 (2025 LY)
+                  </button>
+                </div>
+
+                <div className="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-gray-200">
+                  <div className="mb-6 border-b border-gray-100 pb-4">
+                    <h2 className="text-base sm:text-lg font-bold text-black">
+                      {productViewDate === 'lyToday' ? `カテゴリー別 売上シェア (前年 ${displayTodayStr} 実績)` : currentProductData.title}
+                    </h2>
+                    <p className="text-xs sm:text-sm font-medium text-gray-500 mt-1">
+                      {productViewDate === 'lyToday' ? `前年同日(2025年${displayTodayStr})のデータに基づく、主要カテゴリーごとの売上構成比とトップアイテムです。本日の目標達成の参考にしてください。` : currentProductData.desc}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div className="h-[300px] w-full flex items-center justify-center">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={currentProductData.categoryData}
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={70}
+                            outerRadius={120}
+                            paddingAngle={2}
+                            dataKey="sales"
+                            label={renderCustomizedLabel}
+                            labelLine={false}
+                          >
+                            {currentProductData.categoryData.map((entry, index) => (
+                              <Cell key={`cell-${index}`} fill={entry.fill} />
+                            ))}
+                          </Pie>
+                          <Tooltip 
+                            formatter={(value) => [new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' }).format(value), '売上']}
+                            contentStyle={{ borderRadius: '8px', border: '1px solid #E5E7EB', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', fontWeight: 'bold' }}
+                          />
+                          <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontWeight: 'bold', fontSize: 11 }} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="flex flex-col justify-center">
+                        <table className="w-full text-sm text-left">
+                          <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b border-gray-200">
+                            <tr>
+                              <th className="px-4 py-3">Category</th>
+                              <th className="px-4 py-3 text-right">Net Sales</th>
+                              <th className="px-4 py-3 text-right">Share (%)</th>
+                              <th className="px-4 py-3 text-right">Units</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {currentProductData.categoryData.map((cat, i) => (
+                              <tr key={i} className="border-b border-gray-100 last:border-0 hover:bg-gray-50 transition-colors">
+                                <td className="px-4 py-3 font-bold flex items-center gap-2">
+                                  <span className="w-3 h-3 rounded-full" style={{ backgroundColor: cat.fill }}></span>
+                                  {cat.name}
+                                </td>
+                                <td className="px-4 py-3 text-right font-bold text-black">{new Intl.NumberFormat('ja-JP').format(cat.sales)}円</td>
+                                <td className="px-4 py-3 text-right text-gray-600 font-bold">{((cat.sales / currentTotalSales) * 100).toFixed(1)}%</td>
+                                <td className="px-4 py-3 text-right text-gray-500">{cat.units}点</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-gray-200 mt-6">
+                  <div className="mb-4 border-b border-gray-100 pb-4">
+                    <h2 className="text-base sm:text-lg font-bold text-black">カテゴリー別 売れ筋トップアイテム</h2>
+                    <p className="text-xs sm:text-sm font-medium text-gray-500 mt-1">各カテゴリーごとに売上を牽引した上位アイテムのランキングです。</p>
+                  </div>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+                    {currentProductData.categoryRankings.map((cat, idx) => (
+                      <div key={idx} className="border border-gray-200 rounded-lg overflow-hidden flex flex-col">
+                        <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between" style={{ backgroundColor: `${cat.fill}15` }}>
+                           <h3 className="font-bold text-sm flex items-center gap-2" style={{ color: cat.name.includes('Jersey') ? '#111827' : cat.fill }}>
+                              <span className="w-3 h-3 rounded-full" style={{ backgroundColor: cat.fill }}></span>
+                              {cat.name}
+                           </h3>
+                        </div>
+                        <div className="overflow-x-auto flex-1">
+                          <table className="w-full text-xs text-left whitespace-nowrap">
+                            <thead className="bg-gray-50 text-gray-500 uppercase border-b border-gray-100">
+                              <tr>
+                                <th className="px-3 py-2 w-8 text-center">#</th>
+                                <th className="px-3 py-2">Item</th>
+                                <th className="px-3 py-2 text-right">Net Sales</th>
+                                <th className="px-3 py-2 text-right w-10">Qty</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                              {cat.items.map((item, i) => (
+                                <tr key={i} className="hover:bg-gray-50 transition-colors">
+                                  <td className="px-3 py-2 text-center font-bold text-gray-400">{i + 1}</td>
+                                  <td className="px-3 py-2 font-bold text-gray-800">
+                                     {item.name} <span className="text-[10px] text-gray-400 font-normal ml-1">({item.color})</span>
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-bold text-[#B8977E]">{new Intl.NumberFormat('ja-JP').format(item.sales)}</td>
+                                  <td className="px-3 py-2 text-right text-gray-600 font-medium">{item.qty}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* --- Tab 5: Monthly --- */}
+            {activeTab === 'monthly' && (
+              <div className="space-y-6 fade-in">
+                
+                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                  <div className="mb-6 border-b border-gray-100 pb-4">
+                    <h2 className="text-base sm:text-lg font-bold text-black">2026年 YTD 月別売上推移 (1月〜4月累計)</h2>
+                    <p className="text-xs sm:text-sm font-medium text-gray-500 mt-1">今年の月ごとの実績を、前年(LY)および予算(DP)と比較した推移データです。</p>
+                  </div>
+                  
+                  <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+                    {/* YTDサマリー情報 */}
+                    <div className="col-span-1 flex flex-col gap-4">
+                      <div className="bg-gradient-to-r from-[#111827] to-[#374151] p-5 rounded-xl text-white shadow-md">
+                        <p className="text-xs text-gray-300 font-bold uppercase tracking-wider mb-1">YTD Net Sales (累計売上)</p>
+                        <p className="text-3xl font-black mb-4">21,386<span className="text-lg font-medium ml-1 text-gray-300">万円</span></p>
+                        
+                        <div className="space-y-3">
+                          <div className="flex justify-between items-center bg-white/10 p-2.5 rounded">
+                            <span className="text-sm font-medium">vs DP (予算比)</span>
+                            <span className="text-sm font-bold text-red-400">-5%</span>
+                          </div>
+                          <div className="flex justify-between items-center bg-white/10 p-2.5 rounded">
+                            <span className="text-sm font-medium">vs LY (前年比)</span>
+                            <span className="text-sm font-bold text-red-400">-8%</span>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      <div className="bg-gray-50 p-5 rounded-xl border border-gray-200 shadow-sm flex flex-col gap-3">
+                        <div>
+                           <p className="text-xs text-gray-500 font-bold uppercase tracking-wider">YTD DP (累計予算)</p>
+                           <p className="text-xl font-bold text-gray-800">22,493<span className="text-sm ml-1 text-gray-500">万円</span></p>
+                        </div>
+                        <div className="h-px bg-gray-200 w-full"></div>
+                        <div>
+                           <p className="text-xs text-gray-500 font-bold uppercase tracking-wider">YTD LY (前年累計)</p>
+                           <p className="text-xl font-bold text-gray-800">23,223<span className="text-sm ml-1 text-gray-500">万円</span></p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* グラフ */}
+                    <div className="col-span-1 xl:col-span-2 h-[350px] w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={monthlyData} margin={{ top: 20, right: 0, left: 10, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
+                          <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 13, fill: '#4B5563', fontWeight: 'bold' }} dy={10} />
+                          <YAxis 
+                            axisLine={false} 
+                            tickLine={false} 
+                            tick={{ fontSize: 12, fill: '#4B5563' }} 
+                            tickFormatter={(value) => `${value / 10000}万`}
+                            width={60}
+                          />
+                          <Tooltip 
+                            cursor={{ fill: '#F3F4F6' }} 
+                            formatter={(value) => [new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' }).format(value), '']}
+                            contentStyle={{ borderRadius: '8px', border: '1px solid #E5E7EB', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', fontWeight: 'bold' }} 
+                          />
+                          <Legend verticalAlign="top" height={36} iconType="circle" wrapperStyle={{ fontWeight: 'bold', fontSize: 12 }} />
+                          <Bar name="DP (予算)" dataKey="dp" fill="#B8977E" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                          <Bar name="LY (前年)" dataKey="lySales" fill="#9CA3AF" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                          <Bar name="今年実績" dataKey="sales" fill="#111827" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                  
+                  <div className="mt-8 overflow-x-auto">
+                    <table className="w-full text-sm text-left whitespace-nowrap">
+                      <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b border-gray-200">
+                        <tr>
+                          <th className="px-4 py-3">Month</th>
+                          <th className="px-4 py-3 text-right">Net Sales (実績)</th>
+                          <th className="px-4 py-3 text-right">LY Sales (前年)</th>
+                          <th className="px-4 py-3 text-right">DP Sales (予算)</th>
+                          <th className="px-4 py-3 text-right">vs LY (%)</th>
+                          <th className="px-4 py-3 text-right">vs DP (%)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {monthlyData.map((row, i) => (
+                          <tr key={i} className="border-b border-gray-100 last:border-0 hover:bg-gray-50 transition-colors">
+                            <td className="px-4 py-3 font-bold text-gray-800">{row.month}</td>
+                            <td className="px-4 py-3 text-right font-bold text-black">{new Intl.NumberFormat('ja-JP').format(row.sales)}円</td>
+                            <td className="px-4 py-3 text-right text-gray-600">{new Intl.NumberFormat('ja-JP').format(row.lySales)}円</td>
+                            <td className="px-4 py-3 text-right text-gray-600">{new Intl.NumberFormat('ja-JP').format(Math.round(row.dp))}円</td>
+                            <td className={`px-4 py-3 text-right font-bold ${row.vsLy >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{row.vsLy > 0 ? '+' : ''}{row.vsLy}%</td>
+                            <td className={`px-4 py-3 text-right font-bold ${row.vsDp >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{row.vsDp > 0 ? '+' : ''}{row.vsDp}%</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                </div>
+              </div>
+            )}
+
+        </div>
+      );
+    }
+
+    const rootElement = document.getElementById('root');
+    ReactDOM.render(<App />, rootElement);
+  </script>
+</body>
+</html>
